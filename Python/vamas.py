@@ -46,13 +46,11 @@ class VAMAS:
 	def __init__(self, filename):
 		''' Can only init by providing a VAMAS file. '''
 		
-		f = open(filename)
-		if f:
+		# explicit encoding: the platform default (e.g. cp1252 on Windows) fails on
+		# non-ASCII comments; undecodable bytes are replaced instead of crashing.
+		with open(filename, 'r', encoding='utf-8', errors='replace') as f:
 			lines = f.readlines()
-			f.close()
-			self.LoadFromText(lines)
-		else:
-			print('Error (vamas.py, VAMAS.__init__): File %s failed to open.')
+		self.LoadFromText(lines)
 			
 	def LoadFromText(self, lines):
 		''' Reads VAMAS text. Format taken from Dench et al, Surf. Interface Anal. 13 (1988) p 63.'''
