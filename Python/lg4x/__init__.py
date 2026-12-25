@@ -11,4 +11,4 @@ Package layout (see ARCHITECTURE.md for how the parts work together)
     plotting  colours and the routine that draws a spectrum (screen and report)
     ui        the PyQt5 interface
 """
-__version__ = '1.3.0'
+__version__ = '1.04'

@@ -353,7 +353,7 @@ class FitSpec:
 
     @staticmethod
     def from_dict(d):
-        """Rebuild from ``to_dict`` output; also reads project files of version 1.0 (links stored as numbers,
+        """Rebuild from ``to_dict`` output; also reads project files of version 1.00 (links stored as numbers,
         no rules, no spline)."""
         d = copy.deepcopy(d)
         bg = dict(d.get('background', {}))

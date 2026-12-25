@@ -260,7 +260,7 @@ def load_model(path):
     """(FitSpec, scale) from a model preset or from a fit record.
 
     scale = {'shown_axis', 'measured_axis', 'photon_energy', 'work_function', 'shift'}; entries that the
-    file does not hold (presets of version 1.2) are None, except the shift, which is the model's own."""
+    file does not hold (presets of version 1.02) are None, except the shift, which is the model's own."""
     with open(path, 'r', encoding='utf-8') as f:
         doc = json.load(f)
     if doc.get('app') == 'LG4X' and 'model' in doc:
