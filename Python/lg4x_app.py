@@ -1,4 +1,4 @@
-"""LG4X 1.0 -- start the guided interface:   python lg4x_app.py [files ...]
+"""LG4X -- start the guided interface:   python lg4x_app.py [files ...]
 
 The classic table interface is still available:   python main.py
 """

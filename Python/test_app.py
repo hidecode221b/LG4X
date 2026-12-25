@@ -1,4 +1,4 @@
-"""Headless test of the LG4X 1.0 interface: drives the real window through a whole analysis.
+"""Headless test of the LG4X guided interface (since 1.00): drives the real window through a whole analysis.
 Run:  python test_app.py   (uses Qt's offscreen platform; no display needed)"""
 import os
 import sys
@@ -225,7 +225,7 @@ w.undo(); w.undo(); w.undo(); w.undo()
 
 
 # ======================================================================================================
-# version 1.1: limits, variable links, spline, NEXAFS, onsets, kinetic energy, survey tools, window
+# version 1.01: limits, variable links, spline, NEXAFS, onsets, kinetic energy, survey tools, window
 # ======================================================================================================
 from lg4x.model import Rule
 from lg4x.ui.dialogs import PeakLimitsDialog, RulesDialog, WindowSizeDialog
@@ -451,7 +451,7 @@ ins = w.inspector
 
 
 # ======================================================================================================
-# version 1.2: steady plot, cursor read-out, curve types, background settings, Auger, presets, record, clear all
+# version 1.02: steady plot, cursor read-out, curve types, background settings, Auger, presets, record, clear all
 # ======================================================================================================
 import json
 from lg4x.model import P
@@ -592,7 +592,7 @@ check('a fit record can also be applied as a preset', len(spec_from_record.peaks
 
 
 # ======================================================================================================
-# version 1.3: background defaults, labels at any zoom, scroll and trackpad, presets with the energy scale
+# version 1.03: background defaults, labels at any zoom, scroll and trackpad, presets with the energy scale
 # ======================================================================================================
 from PyQt5 import QtGui
 from lg4x.model import Background as Bg
@@ -752,7 +752,7 @@ check('a kinetic-energy scale is not put on a file measured in binding energy', 
 old_preset = os.path.join(tmp2, 'v12.lg4xmodel')
 json.dump({'app': 'LG4X', 'kind': 'model', 'version': '1.2.0', 'shown_axis': 'BE', 'model': w.sp.spec.to_dict()}, open(old_preset, 'w'))
 spec_old, scale_old = project.load_model(old_preset)
-check('presets saved by version 1.2 still load (no stored photon energy)', scale_old['photon_energy'] is None and len(spec_old.peaks) == len(w.sp.spec.peaks))
+check('presets saved by version 1.02 still load (no stored photon energy)', scale_old['photon_energy'] is None and len(spec_old.peaks) == len(w.sp.spec.peaks))
 
 # ---- report, CSV, project round trip
 tmp = tempfile.mkdtemp()

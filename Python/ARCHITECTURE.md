@@ -91,7 +91,7 @@ ui/peakcard.py        PeakCard      one peak in step 3
 ui/plotview.py        PlotView      the plot and its draggable handles
 ui/dialogs.py         limits, background settings, links, calibration, composition, window size
 ui/guide.py           the "What to do next" text
-ui/widgets.py, theme.py   small controls; stylesheet from the colour tokens in plotting.py
+ui/widgets.py, theme.py   small controls (NumberEdit, Combo and SpinBox ignore an accidental mouse wheel); stylesheet from the colour tokens in plotting.py
 ```
 
 `MainWindow` inherits the four `…Actions` mixins. Two methods carry almost all the logic flow:
@@ -161,7 +161,7 @@ Build the widget in the matching `_build_…` method of `Inspector`, set its sta
 - **Labels on the plot float.** `PlotView._place_labels` positions peak names, survey labels and element markers for the current view; call it after any change of the axis limits.
 - **Wheel, swipe and pinch** are handled in `PlotView.eventFilter` and `PlotView.scroll` (data coordinates, testable), not through matplotlib's scroll event, which drops sideways scrolls and pinches.
 - **No pixel constants for text.** Field widths come from font metrics (`NumberEdit`), the step panel sizes itself from its contents (`MainWindow._fit_inspector`), plot margins are in pixels scaled with the text size.
-- **Every feature has a check** against a known answer in `test_engine.py` (physics) or `test_app.py` (interface). Run all four test files before and after a change.
+- **Every feature has a check** against a known answer in `test_engine.py` (physics) or `test_app.py` (interface). Run all five test files before and after a change. Use `Combo()` and `SpinBox()` from `widgets.py`, never a bare `QComboBox`/`QSpinBox`, so no setting changes when the user scrolls the panel.
 
 ## Tests
 
@@ -171,6 +171,7 @@ Build the widget in the matching `_build_…` method of `Inspector`, set its sta
 | `python test_formats.py <folder>` | file readers against example files | example files |
 | `python test_engine.py` | engine, limits, links, baseline curves, steps, onsets, assistant, independent reproduction | – |
 | `python test_app.py` | the real window through whole analyses (offscreen) | PyQt5 |
+| `python test_ui_controls.py` | clear all peaks + undo, list-row clicks, wheel on drop-down lists (offscreen) | PyQt5 |
 
 `LG4X_SHOTS=<folder> python test_app.py` also saves screenshots of each stage.
 

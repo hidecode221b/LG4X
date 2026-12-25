@@ -1,4 +1,4 @@
-"""Self-test of the LG4X 1.0 engine against synthetic spectra with known answers.
+"""Self-test of the LG4X engine (since 1.00) against synthetic spectra with known answers.
 Run:  python test_engine.py   (no GUI needed)"""
 import numpy as np
 import xpspy as xp
@@ -211,7 +211,7 @@ check('survey: no element invented for the loss feature or weak peaks',
       {n.split()[0] for n in names} == {'C', 'O', 'Ti'}, str(sorted({n.split()[0] for n in names})))
 
 # ======================================================================================================
-# version 1.1: limits, variable links, spline baseline, NEXAFS steps, onsets, kinetic-energy data
+# version 1.01: limits, variable links, spline baseline, NEXAFS steps, onsets, kinetic-energy data
 # ======================================================================================================
 from lg4x.model import Rule, SplineNode
 from lg4x.engine import limits
@@ -370,7 +370,7 @@ check('with hv and work function: shown and fitted in binding energy, same resul
       abs(sk.xc()[0] - x[0]) < 1e-9 and abs(rb.peaks[0].center - p1.center) < 1e-3 and abs(rb.peaks[0].percent - p1.percent) < 1e-3,
       f'{rb.peaks[0].center:.3f} eV BE')
 
-# ---- 19. models survive a round trip, and version 1.0 project data still load
+# ---- 19. models survive a round trip, and version 1.00 project data still load
 full = doublet(('delta', None, None, 0.4))
 full.rules['fwhm'] = Rule('range', 0.5, 2.0)
 full.background = Background('active_shirley', spline=True, nodes=[SplineNode(380.0, 1.0), SplineNode(362.0, -2.0)])
@@ -382,11 +382,11 @@ old = {'x0': None, 'x1': None, 'shift': 0.0, 'line': 'Ag 3d', 'background': {'ki
                  {'uid': 'bbbb', 'link_to': 'aaaa', 'link_shift': 6.0, 'link_area': 0.667, 'link_width': None}],
        'options': {'method': 'leastsq', 'weighting': 'auto', 'multistart': True, 'share_shape': True, 'fix_at_bound': True, 'band': True}}
 v10 = FitSpec.from_dict(old)
-check('version 1.0 project data load: numeric links become exact links', v10.peaks[1].link_shift.value == 6.0 and
+check('version 1.00 project data load: numeric links become exact links', v10.peaks[1].link_shift.value == 6.0 and
       v10.peaks[1].link_shift.mode == 'auto' and v10.rule('split').mode == 'hold' and v10.peaks[1].link_width is None)
 
 # ======================================================================================================
-# version 1.2: B-spline and polynomial curves, limits on background variables, full parameter record, Auger
+# version 1.02: B-spline and polynomial curves, limits on background variables, full parameter record, Auger
 # ======================================================================================================
 from lg4x.engine.backgrounds import bspline_basis, bspline_knots, poly_basis
 xg = np.linspace(0, 10, 201)
@@ -492,7 +492,7 @@ check('definitions cover the shapes and backgrounds used', any('pseudo-Voigt' in
       any('Shirley, fitted' in k for k in defs) and 'Links' in defs and 'Weights and errors' in defs)
 
 # ======================================================================================================
-# version 1.3: defaults and settings of the narrow-Shirley and Tougaard backgrounds
+# version 1.03: defaults and settings of the narrow-Shirley and Tougaard backgrounds
 # ======================================================================================================
 from lg4x.model import BG_DEFAULTS, TOUGAARD_DEFAULTS
 check('defaults: narrow-Shirley width 20 eV and decay 5 eV; Tougaard B 2866, C 1643, C\' 1, D 1',

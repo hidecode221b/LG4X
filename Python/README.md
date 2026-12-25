@@ -1,4 +1,4 @@
-# LG4X 1.3
+# LG4X 1.04
 
 XPS curve fitting built on lmfit, with a guided interface in which the spectrum is the workspace. The table-based interface of earlier versions is still included as the classic interface.
 
@@ -20,14 +20,24 @@ python main.py                # the classic table interface
 - **Composition and reports.** Atomic percent across regions with propagated errors, a one-file HTML report with a methods paragraph (`docs/example_report.html`), CSV export, and project files (`.lg4x`).
 - **Files.** VAMAS, PHI `.spe`, SPECS Prodigy `.xy`, Thermo `.vgd`, CSV and text, by dialog or drag and drop. Presets of the classic interface can be imported.
 
-## New in 1.3
+## Version numbers
+
+Versions are numbered 1.00, 1.01, 1.02, 1.03, 1.04, …: the guided interface started at 1.00 and each release adds 0.01. Files and fit records store this number in their `version` field; older files that say 1.2.0 or 1.3.0 are versions 1.02 and 1.03 and load unchanged.
+
+## New in 1.04
+
+- **Clear all peaks.** Step 3 has a "Clear all peaks" link (also *Edit → Clear all peaks*, Ctrl+Shift+Delete) that deletes every peak of the spectrum at once, to start a new trial model. The background, range and limits for all peaks stay; one Ctrl+Z brings all the peaks back.
+- **Whole row of the spectra list is clickable.** A click anywhere on an entry (name, second line, fit state or the empty space) selects the spectrum.
+- **Drop-down lists ignore the mouse wheel.** Peak shape, background type, axis and every other drop-down list change only by a click (or the keyboard), so scrolling the panel no longer changes a peak shape by accident. Whole-number fields (such as the curve degree) react to the wheel only while they have the keyboard focus, like the number fields.
+
+## New in 1.03
 
 - **Background defaults and Tougaard settings.** Narrow-Shirley starts from width 20 eV and decay 5 eV. The Tougaard cross-section K(T) = B·T / ((C + C′T²)² + D·T²) is a setting everywhere it is used, starting from B = 2866, C = 1643, C′ = 1, D = 1, for the Tougaard part under a fitted background and for the "Tougaard (universal)" background. For the latter, B is matched to the high binding-energy end of the range unless it is held.
 - **Peak names on the plot.** Every peak carries its name, and names stay visible at any zoom: when a peak top is above the view, its name hangs from the upper edge. *View → Peak names on the plot* switches them off.
 - **Wheel and trackpad.** Scroll zooms the energy axis (or the intensity axis, or both: *View → Scroll and trackpad zoom*). Shift + scroll zooms the intensity axis, Ctrl or Cmd + scroll both. A sideways swipe moves along the energy axis; a pinch on a macOS trackpad zooms both axes.
 - **Presets with the energy scale.** A model preset now stores photon energy, work function and shift. Applying it offers "Model and energy scale" or "Model only", so a beamline series can be set up from one preset.
 
-## New in 1.2
+## New in 1.02
 
 - **Reproducible fit record.** The report now has, for every region, a "Fit record": energy scale, range, weighting, and every variable with value, error, start value, status (fitted, held, or tied with its expression) and limits, followed by the exact formulas of the shapes and backgrounds used. The same record is embedded in the report as JSON and can be exported (*File → Export fit record*). `reproduce_fit.py` rebuilds the fit curves from it with numpy and scipy alone.
 - **Model presets.** *File → Save this model as a preset* stores range, background and its settings, baseline curve, peaks, links, and all general and per-peak limits; *Apply a model preset* puts them on another spectrum, which keeps its own energy shift. A fit record can be applied the same way.
@@ -37,7 +47,7 @@ python main.py                # the classic table interface
 - **Steady plot, pointer read-out.** The hint line under the plot has a fixed height, so the plot no longer resizes as the pointer moves; energy and intensity under the pointer are shown in the status bar.
 - **Clear all.** *File → Close all spectra*, or "Clear all" above the list.
 
-## New in 1.1
+## New in 1.01
 
 - **Limits on every value, general and per peak.** Position, width, area and the shape values can each be free, held, kept between two values, or kept within ± a deviation from the present value (an amount or a percentage). "Limits for all peaks" sets the general rule; a peak can override it (··· on the peak card → Limits).
 - **Doublet links that may vary.** Splitting, area ratio and width ratio are exact by default and can be given the same kinds of limit, for example a splitting within ± 0.2 eV. The fitted value is shown with its error.
@@ -97,6 +107,7 @@ All run without a display:
 | `python test_formats.py <folder>` | File readers against example files |
 | `python test_engine.py` | Engine and assistant against known answers: limits, links, baseline curves, steps, onsets, kinetic energy, survey; independent reproduction of eleven model types |
 | `python test_app.py` | The real window, driven through whole analyses |
+| `python test_ui_controls.py` | Clear all peaks with undo, clicks anywhere on a list row, drop-down lists against the mouse wheel |
 
 ## Things to know
 
