@@ -9,7 +9,7 @@ from ..engine import limits
 from ..model import (BACKGROUNDS, BG_CONSTANTS, BG_DEFAULTS, BG_VARIABLES, LINK_FIELDS, VARIABLES, P, Rule,
                      default_rules)
 from ..report import pm
-from .widgets import NumberEdit, compact, muted
+from .widgets import Combo, SpinBox, NumberEdit, compact, muted
 
 
 def note(text):
@@ -45,14 +45,14 @@ class LimitRow:
         grid.addWidget(self.name, row, 0)
         if present is not None:
             grid.addWidget(muted(present, False), row, 1)
-        self.mode = compact(QtWidgets.QComboBox(), 14)
+        self.mode = compact(Combo(), 14)
         if self.auto:
             self.mode.addItem(f'General rule ({auto_text})', 'auto')
         for key in ('free', 'hold', 'range', 'delta'):
             self.mode.addItem(MODE_TEXT[key], key)
         self.lo, self.hi, self.dev = self._field(), self._field(), self._field()
         self.to = muted('and', False)
-        self.rel = QtWidgets.QComboBox()
+        self.rel = Combo()
         self.rel.addItem(unit or 'absolute', False)
         self.rel.addItem('%', True)
         box = QtWidgets.QHBoxLayout()
@@ -274,7 +274,7 @@ class BackgroundDialog(QtWidgets.QDialog):
         else:
             lay.addWidget(note('This background is computed from the data before the fit and has no fitted variables.'))
         form = QtWidgets.QFormLayout()
-        self.avg = QtWidgets.QSpinBox()
+        self.avg = SpinBox()
         self.avg.setRange(1, 100)
         self.avg.setValue(int(bg.avg))
         self.avg.setToolTip('The intensity at each end of the fit range is the mean of this many points.\n'
@@ -349,8 +349,8 @@ class WindowSizeDialog(QtWidgets.QDialog):
         lay = QtWidgets.QVBoxLayout(self)
         lay.addWidget(note(f'This screen offers {available.width()} × {available.height()} pixels.'))
         form = QtWidgets.QFormLayout()
-        self.w = QtWidgets.QSpinBox()
-        self.h = QtWidgets.QSpinBox()
+        self.w = SpinBox()
+        self.h = SpinBox()
         for box, v, hi in ((self.w, width, available.width()), (self.h, height, available.height())):
             box.setRange(800 if box is self.w else 560, max(hi, 800))
             box.setSingleStep(20)
@@ -383,7 +383,7 @@ class LinkDialog(QtWidgets.QDialog):
                             'default, which makes the fit more stable. To let a link move a little (for example a '
                             'splitting within ±0.2 eV), set that under Limits.'))
         form = QtWidgets.QGridLayout()
-        self.ref = QtWidgets.QComboBox()
+        self.ref = Combo()
         for i, p in enumerate(spec.peaks):
             if p.uid != uid:
                 self.ref.addItem(p.name(i), p.uid)
@@ -441,14 +441,14 @@ class CalibrateDialog(QtWidgets.QDialog):
         lay.addWidget(note('Insulating samples charge, which moves every peak by the same amount. Choose a peak whose '
                             'true binding energy you know; LG4X shifts the whole scale so that it sits there.'))
         form = QtWidgets.QFormLayout()
-        self.peak = QtWidgets.QComboBox()
+        self.peak = Combo()
         for p in result.peaks:
             self.peak.addItem(f'{p.label}  (now at {p.center:.2f} eV)', p.center)
         if selected:
             for i, p in enumerate(result.peaks):
                 if p.uid == selected:
                     self.peak.setCurrentIndex(i)
-        self.ref = QtWidgets.QComboBox()
+        self.ref = Combo()
         for name, be in library.REFERENCES:
             self.ref.addItem(f'{name}: {be:.1f} eV', be)
         self.ref.addItem('Other value', None)
@@ -584,7 +584,7 @@ class CompositionDialog(QtWidgets.QDialog):
             it.setCheckState(QtCore.Qt.Checked if self.include[sp.uid] else QtCore.Qt.Unchecked)
             it.setData(QtCore.Qt.UserRole, sp.uid)
             t.setItem(r, 0, it)
-            cb = compact(QtWidgets.QComboBox(), 7)
+            cb = compact(Combo(), 7)
             cb.setEditable(True)
             x = sp.xc()
             names = [c.name for c in library.candidates(float(min(x)), float(max(x)), peak_at=float(x[int(np.argmax(sp.y))]))]
@@ -637,7 +637,7 @@ class CompositionDialog(QtWidgets.QDialog):
             if ln is not None and ln.doublet and q is not None:           # the choice only exists for doublets
                 wb = t.cellWidget(r, 5)
                 if wb is None:
-                    wb = compact(QtWidgets.QComboBox(), 12)
+                    wb = compact(Combo(), 12)
                     wb.currentIndexChanged.connect(lambda i, u=sp.uid: None if self._busy else self._set_both(u, i == 0))
                     t.setCellWidget(r, 5, wb)
                 wb.blockSignals(True)

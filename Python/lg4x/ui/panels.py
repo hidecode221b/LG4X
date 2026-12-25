@@ -21,7 +21,7 @@ from ..model import (AXES, BACKGROUND_GROUPS, BACKGROUNDS, CURVES, ONSET_KINDS, 
                      default_rules)
 from ..report import pm
 from .peakcard import PeakCard
-from .widgets import HoldButton, NumberEdit, Section, compact, link_button, muted, restyle
+from .widgets import Combo, SpinBox, HoldButton, NumberEdit, Section, compact, link_button, muted, restyle
 
 ACTION_TEXT = {'suggest_next': 'Test whether another peak is justified', 'remove_peak': 'Remove this peak',
                'select_peak': 'Show this peak', 'use_active': 'Switch to the fitted Shirley background'}
@@ -72,7 +72,7 @@ class Inspector(QtWidgets.QScrollArea):
     def _build_scale(self):
         ctl = self.ctl
         s = self.s_scale = Section(1, 'Energy scale')
-        self.axis = compact(QtWidgets.QComboBox(), 12)
+        self.axis = compact(Combo(), 12)
         for key, name in AXES.items():
             self.axis.addItem(name, key)
         self.axis.setToolTip('What the energy column of the file contains.')
@@ -195,7 +195,7 @@ class Inspector(QtWidgets.QScrollArea):
         g = QtWidgets.QGridLayout()
         g.setHorizontalSpacing(8)
         g.setVerticalSpacing(7)
-        self.line = compact(QtWidgets.QComboBox(), 10)
+        self.line = compact(Combo(), 10)
         self.line.setEditable(True)
         self.line.setInsertPolicy(QtWidgets.QComboBox.NoInsert)
         self.line.lineEdit().setPlaceholderText('e.g. C 1s — type to search')
@@ -220,7 +220,7 @@ class Inspector(QtWidgets.QScrollArea):
         g.addWidget(self.x_hi, 1, 1)
         g.addWidget(muted('to', False), 1, 2)
         g.addWidget(self.x_lo, 1, 3)
-        self.bg = compact(QtWidgets.QComboBox(), 14)
+        self.bg = compact(Combo(), 14)
         for n, (group, keys) in enumerate(BACKGROUND_GROUPS):
             if n:
                 self.bg.insertSeparator(self.bg.count())
@@ -267,7 +267,7 @@ class Inspector(QtWidgets.QScrollArea):
         s.body.addLayout(_row(self.temp_lab, self.temp, self.temp_hold))
         # absorption-edge step (NEXAFS)
         self.side_lab = muted('Step rises towards', False)
-        self.side = compact(QtWidgets.QComboBox(), 10)
+        self.side = compact(Combo(), 10)
         self.side.addItem('higher energy', 1)
         self.side.addItem('lower energy', -1)
         self.side.activated.connect(lambda i: ctl.set_side(self.side.itemData(i)))
@@ -300,13 +300,13 @@ class Inspector(QtWidgets.QScrollArea):
                                  'cannot follow: Auger overlap, loss structure, secondary electrons.')
         self.c_spline.toggled.connect(ctl.set_spline)
         s.body.addWidget(self.c_spline)
-        self.curve = compact(QtWidgets.QComboBox(), 14)
+        self.curve = compact(Combo(), 14)
         for key, (name, tip) in CURVES.items():
             self.curve.addItem(name, key)
             self.curve.setItemData(self.curve.count() - 1, tip, QtCore.Qt.ToolTipRole)
         self.curve.activated.connect(lambda i: ctl.set_curve_kind(self.curve.itemData(i)))
         self.degree_lab = muted('degree', False)
-        self.degree = QtWidgets.QSpinBox()
+        self.degree = SpinBox()
         self.degree.setRange(1, 3)
         self.degree.setToolTip('Polynomial degree of the curve: 1 = straight pieces, 2 = quadratic, 3 = cubic.')
         self.degree.valueChanged.connect(lambda v: None if self._loading else ctl.set_curve_degree(v))
@@ -415,6 +415,11 @@ class Inspector(QtWidgets.QScrollArea):
     def _build_peaks(self):
         ctl = self.ctl
         s = self.s_peaks = Section(3, 'Peaks')
+        self.b_clear_peaks = link_button('Clear all peaks', ctl.clear_peaks)
+        self.b_clear_peaks.setToolTip('Delete every peak of this spectrum and start the model again.\n'
+                                      'The background and the limits for all peaks stay. Ctrl+Z brings the peaks back.')
+        s.head.addWidget(self.b_clear_peaks)
+        s.head.addSpacing(14)
         s.head.addWidget(link_button('Limits for all peaks…', ctl.rules_dialog))
         self.b_add = QtWidgets.QPushButton('Add peak')
         self.b_add.setToolTip('Then click a peak top in the plot. Double-clicking the plot does the same.')
@@ -482,6 +487,7 @@ class Inspector(QtWidgets.QScrollArea):
                                     'Double-click a peak top in the plot, or let LG4X suggest start peaks. '
                                     'Then drag the round handle to move a peak and the square handles to change its width.')
         self.peaks_hint.setVisible(not spec.peaks)
+        self.b_clear_peaks.setVisible(bool(spec.peaks))
         ln = library.line(spec.line)
         alone = [p for p in spec.peaks if p.role == 'peak' and p.link_to is None and
                  not any(q.link_to == p.uid for q in spec.peaks)]

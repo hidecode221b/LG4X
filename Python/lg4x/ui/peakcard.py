@@ -8,7 +8,7 @@ from .. import library, plotting
 from ..engine import limits
 from ..model import SHAPES, VARIABLES
 from ..report import pm
-from .widgets import HoldButton, NumberEdit, Swatch, compact, muted, restyle
+from .widgets import Combo, SpinBox, HoldButton, NumberEdit, Swatch, compact, muted, restyle
 
 # the shape-specific value shown as a third field: shape -> (peak field, label, unit, decimals)
 EXTRA = {'voigt': ('lfwhm', 'Lorentzian width', 'eV', 2), 'doniach': ('asym', 'Asymmetry', '', 3)}
@@ -44,7 +44,7 @@ class PeakCard(QtWidgets.QFrame):
         self.label.setPlaceholderText(f'Peak {index + 1}')
         self.label.setToolTip('Name of this peak, e.g. C–O. Used in the plot, the results and the report.')
         self.label.editingFinished.connect(lambda: ctl.set_peak_label(self.uid, self.label.text().strip()))
-        self.shape = compact(QtWidgets.QComboBox(), 12)
+        self.shape = compact(Combo(), 12)
         for key, (name, tip) in SHAPES.items():
             self.shape.addItem(name, key)
             self.shape.setItemData(self.shape.count() - 1, tip, QtCore.Qt.ToolTipRole)

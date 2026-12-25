@@ -573,6 +573,21 @@ class ModelActions:
             self.selected = None
         self.edit(fn)
 
+    def clear_peaks(self):
+        """Delete every peak of the current spectrum in one step (one Ctrl+Z brings them all back).
+
+        The background, the range and the limits for all peaks stay, so a new set of trial peaks
+        starts from the same settings."""
+        sp = self.sp
+        if sp is None or not sp.spec.peaks:
+            return
+        self.selected = None
+
+        def fn(s):
+            s.peaks = []
+        self.edit(fn)
+        self.statusBar().showMessage('All peaks deleted. Ctrl+Z brings them back.', 5000)
+
     def duplicate_peak(self, uid):
         def fn(s):
             src = s.peak(uid)

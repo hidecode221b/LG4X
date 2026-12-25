@@ -45,6 +45,34 @@ class NumberEdit(QtWidgets.QDoubleSpinBox):
             e.ignore()
 
 
+class Combo(QtWidgets.QComboBox):
+    """A drop-down list that changes only by a click or the keyboard, never by the mouse wheel.
+
+    Scrolling over a closed list passes the wheel on, so the panel behind it scrolls instead of the
+    choice changing by accident.  The open list still scrolls as usual."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFocusPolicy(QtCore.Qt.StrongFocus)
+
+    def wheelEvent(self, e):
+        e.ignore()
+
+
+class SpinBox(QtWidgets.QSpinBox):
+    """A whole-number field that ignores the mouse wheel unless it has the keyboard focus."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFocusPolicy(QtCore.Qt.StrongFocus)
+
+    def wheelEvent(self, e):
+        if self.hasFocus():
+            super().wheelEvent(e)
+        else:
+            e.ignore()
+
+
 class HoldButton(QtWidgets.QToolButton):
     """Checked = the value is held (not fitted)."""
 

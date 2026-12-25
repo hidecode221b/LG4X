@@ -63,6 +63,11 @@ class SpectrumRow(QtWidgets.QWidget):
         self.sub.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
         lay.addLayout(top)
         lay.addWidget(self.sub)
+        # the row only shows text: every click, anywhere on it, goes to the list and selects the spectrum
+        self.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents, True)
+        for lab in (self.name, self.state, self.sub):
+            lab.setTextInteractionFlags(QtCore.Qt.NoTextInteraction)
+            lab.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents, True)
 
     def load(self, sp, state, grade):
         src = os.path.basename(sp.source) if sp.source else ('example' if sp.meta.get('demo') else '')
@@ -72,7 +77,7 @@ class SpectrumRow(QtWidgets.QWidget):
         if self.state.property('grade') != grade:
             self.state.setProperty('grade', grade)
             restyle(self.state)
-        self.setToolTip(f'{sp.name}\n{sp.source}' if sp.source else sp.name)
+        self.tip = f'{sp.name}\n{sp.source}' if sp.source else sp.name
 
 
 class MainWindow(QtWidgets.QMainWindow, FileActions, ModelActions, FitActions, ViewActions):
@@ -141,6 +146,7 @@ class MainWindow(QtWidgets.QMainWindow, FileActions, ModelActions, FitActions, V
         self.list = QtWidgets.QListWidget()
         self.list.setVerticalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
         self.list.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        self.list.viewport().setCursor(QtCore.Qt.PointingHandCursor)     # the whole row is a click target
         self.list.currentRowChanged.connect(self._row_changed)
         self.list.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
         self.list.customContextMenuRequested.connect(self._list_menu)
@@ -247,6 +253,8 @@ class MainWindow(QtWidgets.QMainWindow, FileActions, ModelActions, FitActions, V
         self.a_undo = act('Undo', self.undo, 'Ctrl+Z', 'Undo the last change')
         self.a_redo = act('Redo', self.redo, 'Ctrl+Shift+Z', 'Redo')
         self.a_del = act('Delete selected peak', lambda: self.remove_peak(self.selected) if self.selected else None, 'Delete')
+        self.a_clear_peaks = act('Clear all peaks', self.clear_peaks, 'Ctrl+Shift+Delete',
+                                 'Delete every peak of this spectrum (Ctrl+Z brings them back)')
         self.a_fit = act('Fit', self.fit, 'Ctrl+Return', 'Fit the model to the data')
         self.a_fitall = act('Fit all spectra', self.fit_all)
         self.a_apply = act('Apply this model to the other regions of the same core level', self.apply_model)
@@ -283,7 +291,7 @@ class MainWindow(QtWidgets.QMainWindow, FileActions, ModelActions, FitActions, V
         fill(mb.addMenu('File'), (self.a_open, self.a_examples, self.a_close_all, None, self.a_save, self.a_saveas, None,
                                   self.a_model_save, self.a_model_load, self.a_preset, None, self.a_report,
                                   self.a_record, self.a_csv, self.a_png, None, self.a_quit))
-        fill(mb.addMenu('Edit'), (self.a_undo, self.a_redo, None, self.a_del))
+        fill(mb.addMenu('Edit'), (self.a_undo, self.a_redo, None, self.a_del, self.a_clear_peaks))
         fill(mb.addMenu('Fit'), (self.a_fit, self.a_fitall, self.a_apply, None, self.a_rules, None, self.a_ident,
                                  self.a_comp))
         view = mb.addMenu('View')
@@ -508,6 +516,7 @@ class MainWindow(QtWidgets.QMainWindow, FileActions, ModelActions, FitActions, V
         self.a_undo.setEnabled(on and bool(self._undo.get(sp.uid)))
         self.a_redo.setEnabled(on and bool(self._redo.get(sp.uid)))
         self.a_del.setEnabled(on and self.selected is not None)
+        self.a_clear_peaks.setEnabled(on and bool(self.sp.spec.peaks))
         self.a_apply.setEnabled(on and bool(sp.spec.peaks))
         self.a_ident.setEnabled(on and assist.is_survey(sp))
         self.inspector.b_comp.setEnabled(fitted_any)
@@ -540,6 +549,7 @@ class MainWindow(QtWidgets.QMainWindow, FileActions, ModelActions, FitActions, V
             w = self.list.itemWidget(it)
             w.load(s, *self._state_text(s))
             it.setSizeHint(QtCore.QSize(10, w.sizeHint().height()))
+            it.setToolTip(w.tip)
         if self.list.currentRow() != self.cur:
             self.list.setCurrentRow(self.cur)
         self.list.blockSignals(False)
