@@ -21,7 +21,7 @@ from .engine import peaks as peak_params
 from .model import BACKGROUNDS, BG_VARIABLES, CURVES, ONSET_KINDS, SHAPES
 
 # unit of each engine parameter of a peak
-_PEAK_UNITS = {'center': 'eV', 'sigma': 'eV', 'amplitude': 'intensity × eV', 'fraction': '', 'split': 'eV',
+_PEAK_UNITS = {'center': 'eV', 'sigma': 'eV', 'amplitude': 'intensity × eV', 'fraction': '', 'split': 'eV', 'tau': 'eV',
                'aratio': '', 'wratio': ''}
 
 
@@ -50,7 +50,8 @@ def _unit(name, spec):
     part = name.split('_', 1)[-1]
     if part == 'gamma':
         i = int(name[1:name.index('_')]) - 1
-        return 'eV' if (0 <= i < len(spec.peaks) and spec.peaks[i].shape == 'voigt') else ''
+        shape = spec.peaks[i].shape if 0 <= i < len(spec.peaks) else ''
+        return {'voigt': 'eV', 'emg': '1/eV'}.get(shape, '')
     return _PEAK_UNITS.get(part, '')
 
 
@@ -167,6 +168,13 @@ _SHAPE_TEXT = {
                 'q = −1 on a binding-energy axis (tail towards high binding energy) and +1 on a kinetic-energy axis.   '
                 'γ = gamma (asymmetry).   The shape has no finite area: the reported area is the numerical integral '
                 'over the fit range.'),
+    'emg': ('Exponentially modified Gaussian (lmfit ExponentialGaussianModel)',
+            'f(E) = A γ/2 · exp(γ (μ − t + γ σ²/2)) · erfc((μ + γ σ² − t) / (√2 σ)),   t = μ + q (E − μ),   '
+            'q = +1 on a binding-energy axis (tail towards high binding energy) and −1 on a kinetic-energy axis.   '
+            'γ = gamma = 1 / tau, tau = tail length (eV).   A = amplitude (the area; the curve is normalised).   '
+            'μ = center is the centre of the Gaussian, not the peak top.   Gaussian FWHM = 2.3548 σ; the FWHM of the '
+            'whole peak is reported separately (numerical).   Evaluated as A γ/2 · exp(−(E − μ)² / (2 σ²)) · '
+            'erfcx(z), z = (μ + γ σ² − t) / (√2 σ), where z > 0 (same value, no overflow).'),
 }
 _BG_TEXT = {
     'active_shirley': 'BG(E) = offset + k · ∫ P(E′) dE′ from the low binding-energy end of the fit range to E, where P is '

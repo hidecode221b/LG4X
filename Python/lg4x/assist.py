@@ -203,7 +203,7 @@ def recommend_background(spectrum: Spectrum, spec: FitSpec = None):
 # --------------------------------------------------------------------------
 _PARAM_WORDS = {'center': 'position', 'sigma': 'width', 'amplitude': 'area', 'fraction': 'Gaussian–Lorentzian mix',
                 'gamma': 'shape parameter', 'split': 'separation', 'aratio': 'area ratio', 'wratio': 'width ratio',
-                'fwhm': 'FWHM', 'height': 'height'}
+                'fwhm': 'FWHM', 'height': 'height', 'tau': 'tail length'}
 _BG_WORDS = {name: words[0].lower() for name, words in BG_VARIABLES.items()}      # names used in sentences
 
 

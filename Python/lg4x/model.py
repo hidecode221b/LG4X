@@ -99,11 +99,12 @@ VARIABLES = {
     'mix': ('Gaussian–Lorentzian mix', ''),
     'lfwhm': ('Lorentzian width', 'eV'),
     'asym': ('Asymmetry', ''),
+    'tail': ('Tail length', 'eV'),
     'split': ('Separation from the linked peak', 'eV'),
     'ratio': ('Area ratio to the linked peak', '×'),
     'wratio': ('Width ratio to the linked peak', '×'),
 }
-PEAK_FIELDS = ('center', 'fwhm', 'area', 'mix', 'lfwhm', 'asym')
+PEAK_FIELDS = ('center', 'fwhm', 'area', 'mix', 'lfwhm', 'asym', 'tail')
 LINK_FIELDS = {'link_shift': 'split', 'link_area': 'ratio', 'link_width': 'wratio'}     # Peak field -> rule key
 
 
@@ -124,9 +125,12 @@ SHAPES = {
     'gauss': ('Gaussian', 'Pure Gaussian; broad features and disordered materials'),
     'lorentz': ('Lorentzian', 'Pure Lorentzian; long tails'),
     'doniach': ('Asymmetric (Doniach–Šunjić)', 'Tail towards high binding energy; metals and graphitic carbon'),
+    'emg': ('Asymmetric (exponential Gaussian)', 'Gaussian with an exponential tail towards high binding energy '
+            '(lmfit ExponentialGaussianModel). Width = the Gaussian part; position = the Gaussian centre, '
+            'slightly below the peak top. Finite area, unlike Doniach–Šunjić'),
 }
 # the shape-specific variable of each shape (shown on the peak card), if any
-SHAPE_EXTRA = {'voigt': 'lfwhm', 'doniach': 'asym', 'gl': 'mix'}
+SHAPE_EXTRA = {'voigt': 'lfwhm', 'doniach': 'asym', 'gl': 'mix', 'emg': 'tail'}
 
 
 def new_uid():
@@ -153,6 +157,7 @@ class Peak:
     mix: P = field(default_factory=lambda: P(0.3))                  # gl: Lorentzian fraction 0..1
     lfwhm: P = field(default_factory=lambda: P(0.3))               # voigt: Lorentzian FWHM
     asym: P = field(default_factory=lambda: P(0.05))               # doniach: asymmetry
+    tail: P = field(default_factory=lambda: P(0.5))                # emg: exponential tail length (eV) = 1/gamma
     # links to a reference peak (spin-orbit partner, chemical shift, common width); each is a P, so a
     # link can be exact (the default rule), or vary within a range or a deviation
     link_to: Optional[str] = None
@@ -314,6 +319,7 @@ class Options:
     weighting: str = 'auto'                 # auto | poisson | none
     multistart: bool = True
     share_shape: bool = True                # Gaussian-Lorentzian peaks share one fitted mix
+    link_first: bool = True                 # new peaks follow the first peak: same FWHM, fixed distance
     fix_at_bound: bool = True
     band: bool = True
 
@@ -341,6 +347,45 @@ class FitSpec:
             if p.uid == uid:
                 return i
         return -1
+
+    # ---- "new peaks follow the first peak" (options.link_first)
+    def anchor(self):
+        """The first peak of the model that follows no other peak: the one new peaks are linked to."""
+        for p in self.peaks:
+            if p.role == 'peak' and p.link_to is None:
+                return p
+        return None
+
+    @staticmethod
+    def follows_first_pattern(pk):
+        """A link made by link_first: same width and a fixed distance, no area ratio (a doublet partner has one)."""
+        return pk.link_to is not None and pk.link_area is None and pk.link_shift is not None and pk.link_width is not None
+
+    def follow_first(self, pk):
+        """Link ``pk`` to the first peak: FWHM ratio 1 and the present distance, both exact under the default
+        link rules.  Only a free photoemission peak is linked; returns True when a link was made."""
+        a = self.anchor()
+        if a is None or a is pk or pk.role != 'peak' or pk.link_to is not None:
+            return False
+        pk.link_to = a.uid
+        pk.link_shift = P(round(pk.center.value - a.center.value, 4))
+        pk.link_width = P(1.0)
+        pk.link_area = None
+        return True
+
+    def link_all_to_first(self):
+        """Link every free peak to the first peak (used when the option is switched on)."""
+        return sum(self.follow_first(p) for p in list(self.peaks))
+
+    def unlink_from_first(self):
+        """Remove the links that ``follow_first`` makes (doublet partners and other links stay)."""
+        a = self.anchor()
+        n = 0
+        for p in self.peaks:
+            if a is not None and p.link_to == a.uid and self.follows_first_pattern(p):
+                p.unlink()
+                n += 1
+        return n
 
     def rule(self, key) -> Rule:
         return self.rules.get(key) or default_rules()[key]
