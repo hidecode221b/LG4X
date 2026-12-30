@@ -54,6 +54,7 @@ Valence-band maximum and cutoff (`engine/onset.py`) bypass steps 1–6: they are
 - **`Rule`**: the general limit for one kind of variable; `FitSpec.rules` maps kind → Rule.
 - **Limit modes** (both levels): `free`, `hold`, `range` (lo, hi), `delta` (± deviation from the start value, absolute or relative). A `P` whose `local` flag is false follows the rule. `engine/limits.py` is the only place that turns this into bounds.
 - **`Peak`**: `center`, `fwhm`, `area` and a shape-specific value, all `P`. Links (`link_shift`, `link_area`, `link_width`) are `P` too, so a splitting can be exact or vary.
+- **New peaks follow the first peak** when `Options.link_first` is on (the default): `FitSpec.anchor()` is the first free photoemission peak, `FitSpec.follow_first(pk)` links a new peak to it (width ratio 1, present distance, no area ratio), `link_all_to_first` / `unlink_from_first` serve the step 3 tick box. Every UI action that creates peaks calls `follow_first` inside its `edit`; the engine needs nothing new, as these are ordinary links.
 - **`Background`**: `kind` (key into `engine.backgrounds.REGISTRY`), user values in `params` (start value, hold, limits per variable; `Background.variables()` lists the names), and the added baseline curve (`spline`, `spline_kind`, `spline_degree`, `spline_fit`, `nodes`).
 - **`Spectrum`**: `x` is always the measured axis; `axis` says what it is (`BE`, `KE`, `PE`). `xc()` returns the displayed, corrected scale that everything else uses. Kinetic-energy data with a photon energy are displayed as binding energy.
 - **`FitResult`**: curves, `peaks` (list of `PeakResult`), `params` (engine name → value, error, fitted?, expression, lower limit, upper limit, start value), `stats`, and `spec` (the model with fitted values written back).
@@ -65,7 +66,8 @@ Units the user sees are position, FWHM and area. The engine fits lmfit's `center
 | Name | Meaning |
 |---|---|
 | `p{i}_center`, `p{i}_sigma`, `p{i}_amplitude` | peak i (1-based) |
-| `p{i}_fraction` / `p{i}_gamma` | Gaussian–Lorentzian mix / Voigt Lorentzian half-width or Doniach asymmetry |
+| `p{i}_fraction` / `p{i}_gamma` | Gaussian–Lorentzian mix / Voigt Lorentzian half-width, Doniach asymmetry, or exponential-Gaussian rate (tied to `1 / p{i}_tau`) |
+| `p{i}_tau` | exponential-Gaussian tail length in eV (the fitted variable; field `tail` of `Peak`) |
 | `p{i}_split`, `p{i}_aratio`, `p{i}_wratio` | links of peak i to its reference peak |
 | `offset`, `k`, `B` | baseline level, Shirley step, Tougaard B |
 | `C`, `Cp`, `D` | constants of the Tougaard cross-section (set by the user, never fitted) |
@@ -132,7 +134,7 @@ If step 2 needs information that is not in the record, add it to `fit_record` (a
 2. `model.py`: add it to `SHAPES`, and to `SHAPE_EXTRA` if it has an extra value (plus a `P` field on `Peak` and an entry in `VARIABLES` and `PEAK_FIELDS` if the value is new).
 3. `engine/peaks.py`: set the extra parameter in `add_peaks`.
 4. `ui/peakcard.py`: add it to `EXTRA` if the extra value should have a field on the card.
-5. Extend the `area_for_height` loop in `test_engine.py`.
+5. Extend the `area_for_height` loop in `test_engine.py`, and add the shape to `CASES` in `test_shapes.py` with lmfit's own function and an independent formula (also add that formula to `reproduce_fit.py` and the text to `_SHAPE_TEXT` in `record.py`).
 
 ### Add a kind of limit
 
@@ -171,7 +173,8 @@ Build the widget in the matching `_build_…` method of `Inspector`, set its sta
 | `python test_formats.py <folder>` | file readers against example files | example files |
 | `python test_engine.py` | engine, limits, links, baseline curves, steps, onsets, assistant, independent reproduction | – |
 | `python test_app.py` | the real window through whole analyses (offscreen) | PyQt5 |
-| `python test_ui_controls.py` | clear all peaks + undo, list-row clicks, wheel on drop-down lists (offscreen) | PyQt5 |
+| `python test_shapes.py` | every peak shape against lmfit and an independent formula; area, FWHM, tail side, overflow, fit recovery, reproduction | – |
+| `python test_ui_controls.py` | clear all peaks + undo, list-row clicks, wheel on drop-down lists, new peaks following the first peak (offscreen) | PyQt5 |
 
 `LG4X_SHOTS=<folder> python test_app.py` also saves screenshots of each stage.
 

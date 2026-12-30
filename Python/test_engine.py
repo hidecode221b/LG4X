@@ -120,7 +120,7 @@ pk = Peak(shape='doniach', center=P(84.0), fwhm=P(0.8), asym=P(0.15))
 xx = np.linspace(90, 80, 1001)
 u = engine.unit_curve(pk, xx, True)
 check('Doniach tail on the high binding-energy side', u[xx > 86].mean() > 3 * u[xx < 82].mean())
-for shp in ('gl', 'gauss', 'lorentz', 'voigt', 'doniach'):
+for shp in ('gl', 'gauss', 'lorentz', 'voigt', 'doniach', 'emg'):
     q = Peak(shape=shp, center=P(84.0), fwhm=P(1.0))
     q.area.value = engine.area_for_height(q, 500.0, xx, True)
     rr = engine.run(Spectrum('h', xx, np.zeros_like(xx), spec=FitSpec(background=Background('none'), peaks=[q])), fit=False)

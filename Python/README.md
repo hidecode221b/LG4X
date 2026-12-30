@@ -1,4 +1,4 @@
-# LG4X 1.04
+# LG4X 1.06
 
 XPS curve fitting built on lmfit, with a guided interface in which the spectrum is the workspace. The table-based interface of earlier versions is still included as the classic interface.
 
@@ -22,7 +22,28 @@ python main.py                # the classic table interface
 
 ## Version numbers
 
-Versions are numbered 1.00, 1.01, 1.02, 1.03, 1.04, …: the guided interface started at 1.00 and each release adds 0.01. Files and fit records store this number in their `version` field; older files that say 1.2.0 or 1.3.0 are versions 1.02 and 1.03 and load unchanged.
+Versions are numbered 1.00, 1.01, 1.02, 1.03, 1.04, 1.05, 1.06, …: the guided interface started at 1.00 and each release adds 0.01. Files and fit records store this number in their `version` field; older files that say 1.2.0 or 1.3.0 are versions 1.02 and 1.03 and load unchanged.
+
+## New in 1.06
+
+- **New peaks follow the first peak (default).** With the tick box in step 3 on (it is on for every new spectrum), each peak added after the first, by double-click, *Add peak*, *Suggest peaks*, *Typical states* or *Duplicate*, is linked to the first peak with the same FWHM (width ratio 1) and its present distance. Both links are exact under the default link rules. The first peak's position and width are fitted, so all peaks move and broaden together, and every area stays free. Doublet partners keep their own link (splitting and area ratio) to their main line. Deleting the first peak makes the next one first, and the others follow it. Unticking removes these links; ticking links every free peak at once; both are one undo step.
+- Because each distance is held at its starting value, a start position that is a little off shows up as a misfit. In the PET examples the C 1s fit goes from reduced χ² 0.9 to 4.1 and the O 1s from 1.0 to 2.1 when the suggested starts are used. To let the distances adjust, set *Limits for all peaks → Separation from the linked peak* to a range (e.g. ± 0.3 eV), or untick the box. Projects saved before 1.06 load with the option on, but their peaks are not relinked.
+
+## New in 1.05
+
+- **Exponentially modified Gaussian** ("Asymmetric (exponential Gaussian)" in the peak-shape list): lmfit's `ExponentialGaussianModel`, a Gaussian with an exponential tail towards high binding energy. The peak card shows the Gaussian FWHM and the **tail length** τ in eV (lmfit's γ = 1/τ). Unlike Doniach–Šunjić its area is finite, so the area and composition do not depend on the fit range. The position is the centre of the Gaussian, which lies below the peak top by an amount that grows with the tail; the results list the FWHM of the whole peak. Linked peaks (doublets) share the tail length scaled with the width ratio. Classic presets with an ExponentialGaussian peak now import as this shape.
+- **Line shapes checked against lmfit.** `test_shapes.py` compares every shape with lmfit's own model and with an independent formula, on binding- and kinetic-energy axes (see *Peak shapes* below).
+
+## Peak shapes
+
+| LG4X shape | lmfit source | Variables (card → lmfit) | Notes |
+|---|---|---|---|
+| Gaussian–Lorentzian | `PseudoVoigtModel` | FWHM → σ = FWHM/2; mix → `fraction` | The **sum** (1 − α)·G + α·L, both with the same FWHM, area-normalised (amplitude = area). Not the product form GL(m) of some other programs, which has much weaker wings at the same mix. |
+| Gaussian | `GaussianModel` | FWHM → σ = FWHM/2.3548 | |
+| Lorentzian | `LorentzianModel` | FWHM → σ = FWHM/2 | |
+| Voigt | `VoigtModel` | FWHM (Gaussian part) → σ = FWHM/2.3548; Lorentzian width → γ = width/2 | lmfit ties γ = σ by default; LG4X frees it. The whole-peak FWHM in the results follows Olivero–Longbothum. |
+| Doniach–Šunjić | `lmfit.lineshapes.doniach` | width → σ = width/2; asymmetry → γ | Mirrored on a binding-energy axis (lmfit's tail points to lower x). The width field is 2σ, which equals the FWHM only when γ = 0; the results give the true FWHM. No finite area: the area is integrated over the fit range. |
+| Exponential Gaussian | `lmfit.lineshapes.expgaussian` (`ExponentialGaussianModel`) | FWHM (Gaussian part) → σ = FWHM/2.3548; tail length τ → γ = 1/τ | Evaluated in an overflow-free form (same values as lmfit to 10⁻¹³; lmfit's own form returns nan far from a steep peak). Mirrored on a kinetic-energy axis, so the tail is always on the loss side. Area = amplitude. |
 
 ## New in 1.04
 
@@ -107,6 +128,7 @@ All run without a display:
 | `python test_formats.py <folder>` | File readers against example files |
 | `python test_engine.py` | Engine and assistant against known answers: limits, links, baseline curves, steps, onsets, kinetic energy, survey; independent reproduction of eleven model types |
 | `python test_app.py` | The real window, driven through whole analyses |
+| `python test_shapes.py` | Every peak shape against lmfit's own model and an independent formula; area, FWHM, tail side, fit recovery |
 | `python test_ui_controls.py` | Clear all peaks with undo, clicks anywhere on a list row, drop-down lists against the mouse wheel |
 
 ## Things to know

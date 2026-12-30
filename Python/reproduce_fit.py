@@ -20,7 +20,7 @@ import sys
 
 import numpy as np
 from scipy.interpolate import BSpline, CubicSpline
-from scipy.special import erf, wofz
+from scipy.special import erf, erfc, erfcx, wofz
 
 S2F = 2.3548200450309493
 
@@ -50,6 +50,16 @@ def doniach(x, A, mu, s, gamma, q):
     return A / s ** (1 - gamma) * np.cos(np.pi * gamma / 2 + (1 - gamma) * np.arctan(t)) / (1 + t ** 2) ** ((1 - gamma) / 2)
 
 
+def exp_gaussian(x, A, mu, s, gamma, q):
+    """Exponentially modified Gaussian (lmfit's expgaussian); tail on the side q (x - mu) > 0."""
+    d = -q * (x - mu)
+    z = (d + gamma * s ** 2) / (np.sqrt(2) * s)
+    with np.errstate(over='ignore', invalid='ignore'):
+        safe = np.exp(-d ** 2 / (2 * s ** 2)) * erfcx(np.maximum(z, 0))
+        plain = np.exp(gamma * (d + gamma * s ** 2 / 2)) * erfc(z)
+    return A * gamma / 2 * np.where(z > 0, safe, plain)
+
+
 def peak_curve(shape, x, v, i, be_axis):
     """Curve of peak i (1-based) from the variables v (engine name -> value)."""
     A, mu, s = v[f'p{i}_amplitude'], v[f'p{i}_center'], v[f'p{i}_sigma']
@@ -63,6 +73,8 @@ def peak_curve(shape, x, v, i, be_axis):
         return voigt(x, A, mu, s, v[f'p{i}_gamma'])
     if shape == 'doniach':
         return doniach(x, A, mu, s, v[f'p{i}_gamma'], -1.0 if be_axis else 1.0)
+    if shape == 'emg':
+        return exp_gaussian(x, A, mu, s, v[f'p{i}_gamma'], 1.0 if be_axis else -1.0)
     raise ValueError(f'unknown peak shape {shape}')
 
 

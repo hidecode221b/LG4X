@@ -57,6 +57,12 @@ check('examples load; core level and background chosen', len(w.spectra) == 8 and
       w.sp.spec.background.kind == 'active_shirley')
 check('guide asks for peaks', 'double-click' in w.guide_text.text().lower())
 shot('02_loaded')
+check('new peaks follow the first peak by default (tick box on)', all(sp.spec.options.link_first for sp in w.spectra) and
+      w.inspector.c_first.isChecked())
+# The checks below compare fits of independent peaks with known answers, so they switch the default off;
+# test_ui_controls.py checks the default itself.
+for _sp in w.spectra:
+    _sp.spec.options.link_first = False
 
 # ---- add peaks by double-click on the plot, at the three maxima
 y = w.sp.y
