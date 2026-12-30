@@ -132,7 +132,7 @@ class RulesDialog(QtWidgets.QDialog):
         grid.setVerticalSpacing(7)
         self.rows = {}
         r = 0
-        for title, keys in (('Peak values', ('center', 'fwhm', 'area', 'mix', 'lfwhm', 'asym')),
+        for title, keys in (('Peak values', ('center', 'fwhm', 'area', 'mix', 'lfwhm', 'asym', 'tail')),
                             ('Links between peaks (spin-orbit doublets, fixed separations)', ('split', 'ratio', 'wratio'))):
             head = QtWidgets.QLabel(title)
             f = head.font()

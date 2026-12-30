@@ -434,6 +434,13 @@ class Inspector(QtWidgets.QScrollArea):
         self.b_states.setMenu(self.states_menu)
         self.states_menu.aboutToShow.connect(self._fill_states)
         s.body.addLayout(_row(self.b_add, self.b_sug, self.b_states))
+        self.c_first = QtWidgets.QCheckBox('New peaks follow the first peak: same width, fixed distance')
+        self.c_first.setToolTip('Every peak added after the first one takes its FWHM (ratio 1) and keeps its present\n'
+                                'distance from it. The first peak\'s position and width are fitted, so all peaks\n'
+                                'move and broaden together; areas stay free. Doublet partners keep their own link.\n'
+                                'Untick to fit each peak\'s width and position on its own.')
+        self.c_first.toggled.connect(ctl.set_link_first)
+        s.body.addWidget(self.c_first)
         self.rules_text = muted('')
         s.body.addWidget(self.rules_text)
         self.peaks_hint = muted('')
@@ -487,6 +494,9 @@ class Inspector(QtWidgets.QScrollArea):
                                     'Double-click a peak top in the plot, or let LG4X suggest start peaks. '
                                     'Then drag the round handle to move a peak and the square handles to change its width.')
         self.peaks_hint.setVisible(not spec.peaks)
+        self.c_first.blockSignals(True)
+        self.c_first.setChecked(bool(spec.options.link_first))
+        self.c_first.blockSignals(False)
         self.b_clear_peaks.setVisible(bool(spec.peaks))
         ln = library.line(spec.line)
         alone = [p for p in spec.peaks if p.role == 'peak' and p.link_to is None and

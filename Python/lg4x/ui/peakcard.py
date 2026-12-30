@@ -11,7 +11,8 @@ from ..report import pm
 from .widgets import Combo, SpinBox, HoldButton, NumberEdit, Swatch, compact, muted, restyle
 
 # the shape-specific value shown as a third field: shape -> (peak field, label, unit, decimals)
-EXTRA = {'voigt': ('lfwhm', 'Lorentzian width', 'eV', 2), 'doniach': ('asym', 'Asymmetry', '', 3)}
+EXTRA = {'voigt': ('lfwhm', 'Lorentzian width', 'eV', 2), 'doniach': ('asym', 'Asymmetry', '', 3),
+         'emg': ('tail', 'Tail length', 'eV', 2)}
 
 
 class PeakCard(QtWidgets.QFrame):

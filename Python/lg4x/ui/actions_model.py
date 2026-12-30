@@ -461,7 +461,12 @@ class ModelActions:
         pk = Peak(label=label, center=P(float(x)), fwhm=P(fw), color=self._next_color(sp.spec))
         pk.area.value = engine.area_for_height(pk, float(height), xr if len(xr) else sp.xc(), sp.is_be())
         self.selected = pk.uid if select else self.selected
-        self.edit(lambda s: s.peaks.append(pk))
+
+        def fn(s):
+            s.peaks.append(pk)
+            if s.options.link_first:
+                s.follow_first(pk)
+        self.edit(fn)
         if self.plot.tool == 'add':
             self.set_tool('select')
         return pk
@@ -483,7 +488,12 @@ class ModelActions:
         for i, p in enumerate(found):
             p.color = i
         self.selected = None
-        self.edit(lambda s: setattr(s, 'peaks', found))
+
+        def fn(s):
+            s.peaks = found
+            if s.options.link_first:
+                s.link_all_to_first()
+        self.edit(fn)
         self.statusBar().showMessage(f'{len(found)} start peak(s) placed. Check them, then press Fit.', 8000)
 
     def add_state(self, label, be):
@@ -511,7 +521,7 @@ class ModelActions:
                 name = main.label.replace(ln.j_strong, ln.j_weak) if ln.j_strong in main.label else ln.weak()
             new = Peak(label=name, shape=main.shape, center=P(main.center.value + ln.splitting),
                        fwhm=P(main.fwhm.value), area=P(main.area.value * ln.ratio), mix=main.mix.copy(),
-                       lfwhm=main.lfwhm.copy(), asym=main.asym.copy(), link_to=uid, link_area=ln.ratio,
+                       lfwhm=main.lfwhm.copy(), asym=main.asym.copy(), tail=main.tail.copy(), link_to=uid, link_area=ln.ratio,
                        link_shift=ln.splitting, link_width=1.0 if library.partner_width_linked(ln) else None,
                        color=self._next_color(s))
             s.peaks.insert(s.index(uid) + 1, new)
@@ -565,10 +575,15 @@ class ModelActions:
             return
 
         def fn(s):
+            was_anchor = s.anchor() is not None and s.anchor().uid == uid
+            followers = [p for p in s.peaks if p.link_to == uid and s.follows_first_pattern(p)]
             s.peaks = [p for p in s.peaks if p.uid != uid]
             for p in s.peaks:
                 if p.link_to == uid:
                     p.unlink()
+            if was_anchor and s.options.link_first:      # the next peak becomes the first; the others follow it
+                for p in followers:
+                    s.follow_first(p)
         if self.selected == uid:
             self.selected = None
         self.edit(fn)
@@ -595,7 +610,27 @@ class ModelActions:
             new.uid, new.color, new.label = new_uid(), self._next_color(s), ''
             new.center.value += 0.8 * src.fwhm.value
             new.area.value *= 0.5
+            if new.link_shift is not None and new.link_to is not None and s.follows_first_pattern(new):
+                new.link_shift.value += 0.8 * src.fwhm.value       # the copy sits beside the original
             s.peaks.insert(s.index(uid) + 1, new)
+            if s.options.link_first:
+                s.follow_first(new)
+        self.edit(fn)
+
+    def set_link_first(self, on):
+        """Step 3 tick box: new peaks follow the first peak.  Switching it on links the free peaks now;
+        switching it off removes those links (doublet partners and links set by hand with other values stay)."""
+        sp = self.sp
+        if sp is None or sp.spec.options.link_first == bool(on):
+            return
+
+        def fn(s):
+            s.options.link_first = bool(on)
+            n = s.link_all_to_first() if on else s.unlink_from_first()
+            if n:
+                self.statusBar().showMessage(
+                    f'{n} peak(s) now follow the first peak (same width, fixed distance).' if on else
+                    f'{n} peak(s) no longer follow the first peak.', 6000)
         self.edit(fn)
 
     def set_peak_label(self, uid, text):
@@ -699,6 +734,8 @@ class ModelActions:
             target.fwhm.value = float(np.clip(target.fwhm.value * factor, 0.05, 100))
             if target.shape == 'voigt':
                 target.lfwhm.value = float(np.clip(target.lfwhm.value * factor, 0.0, 100))
+            if target.shape == 'emg':                           # keep the shape: the tail scales with the width
+                target.tail.value = float(np.clip(target.tail.value * factor, 0.02, 100))
             if height is not None and pk.link_area is None:     # keep the height while changing the width
                 if ref is not None:
                     pk.fwhm.value *= factor
