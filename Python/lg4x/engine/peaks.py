@@ -58,6 +58,11 @@ def add_peaks(ctx: FitContext):
             _apply(ctx, pre + 'gamma', pk.lfwhm, 'lfwhm', (0.0, ctx.span), 2.0)
         elif pk.shape == 'doniach':
             _apply(ctx, pre + 'gamma', pk.asym, 'asym', (0.0, 0.6))
+        elif pk.shape == 'emg':
+            # the user's variable is the tail length tau in eV; lmfit's gamma (1/eV) follows it
+            ctx.pars.add(pre + 'tau', value=pk.tail.value)
+            _apply(ctx, pre + 'tau', pk.tail, 'tail', (0.02, max(ctx.span, 2 * pk.tail.value)))
+            ctx.pars[pre + 'gamma'].set(expr=f'1 / {pre}tau')
 
 
 def share_mix(ctx: FitContext):
@@ -111,6 +116,8 @@ def add_links(ctx: FitContext):
             pars[pre + 'sigma'].set(expr=f'{pre}wratio * {f!r} * {ref}sigma')
             if pk.shape == 'voigt' and peaks[j].shape == 'voigt':
                 pars[pre + 'gamma'].set(expr=f'{pre}wratio * {ref}gamma')
+            if pk.shape == 'emg' and peaks[j].shape == 'emg':
+                pars[pre + 'tau'].set(expr=f'{pre}wratio * {ref}tau')
     if dropped:
         ctx.stats['links_dropped'] = dropped
 
