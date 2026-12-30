@@ -7,17 +7,31 @@ import xps_formats as xf
 
 folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'examples')
 ok_all = True
+n_checks = 0
+n_missing = 0
 
 
 def check(name, cond, detail=''):
-    global ok_all
+    global ok_all, n_checks
     ok_all &= bool(cond)
+    n_checks += 1
     print(f"[{'PASS' if cond else 'FAIL'}] {name} {detail}")
 
 
 def path(fn):
-    p = os.path.join(folder, fn)
-    return p if os.path.exists(p) else None
+    """Full path of an example file, or None. Subfolders are searched, and 'PTFE_1.spe' also matches 'PTFE.1.spe'."""
+    want = fn.lower().replace('_', '.')
+    for root, _, files in os.walk(folder):
+        for f in sorted(files):
+            if f.lower().replace('_', '.') == want:
+                return os.path.join(root, f)
+    return None
+
+
+for _fn in ('PTFE_synthetic_prodigy.xy', 'PTFE_1.spe', 'PET.SPE', 'C1s.VGD', 'wide.VGD'):
+    if path(_fn) is None:
+        n_missing += 1
+        print(f'[MISSING] {_fn}: its checks are skipped')
 
 
 def peak(s):
@@ -66,8 +80,16 @@ if path('PTFE_1.spe'):
     import tempfile, shutil
     t = tempfile.mkdtemp()
     shutil.copy(path('PTFE_1.spe'), t)
-    files, _ = xf.convert_file(os.path.join(t, 'PTFE_1.spe'))
+    files, _ = xf.convert_file(os.path.join(t, os.path.basename(path('PTFE_1.spe'))))
     a = np.loadtxt(files[1], skiprows=1)
     head = open(files[1]).readline().strip()
     check('conversion writes LG4X text files', len(files) == 3 and head == 'BE/eV\tPE: 1486.6 eV' and a.shape == (81, 2), head)
-print('\nALL PASSED' if ok_all else '\nSOME TESTS FAILED')
+if n_checks == 0:
+    print('\nNOTHING TESTED: no example files found in', folder)
+elif not ok_all:
+    print('\nSOME TESTS FAILED')
+elif n_missing:
+    print(f'\n{n_checks} CHECKS PASSED, but {n_missing} example file(s) missing')
+else:
+    print(f'\nALL PASSED ({n_checks} checks)')
+sys.exit(0 if ok_all and n_checks and not n_missing else 1)
