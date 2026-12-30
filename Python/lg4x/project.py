@@ -293,7 +293,7 @@ def describe_scale(scale):
 # --------------------------------------------------------------------------
 # classic LG4X presets (.dat)
 # --------------------------------------------------------------------------
-_CLASSIC_SHAPE = {0: 'gauss', 1: 'lorentz', 2: 'voigt', 3: 'gl', 9: 'doniach'}
+_CLASSIC_SHAPE = {0: 'gauss', 1: 'lorentz', 2: 'voigt', 3: 'gl', 4: 'emg', 9: 'doniach'}
 _CLASSIC_BG = {0: 'shirley', 1: 'tougaard', 2: 'linear', 3: 'fermi', 7: 'active_shirley', 9: 'active_shirley',
                10: 'narrow_shirley', 11: 'active_shirley'}
 
@@ -321,6 +321,10 @@ def import_classic_preset(path):
     if int(idx or 0) not in _CLASSIC_BG:
         notes.append('The preset used a step or cutoff background that the new interface does not offer; '
                      'a straight line was chosen instead.')
+
+    if spec.background.kind in ('active_shirley', 'narrow_shirley'):
+        # same default as the classic interface, which ticks this option
+        spec.background.extrinsic = bool(opts.get('extrinsic', True))
 
     def num(v):
         try:
@@ -361,6 +365,8 @@ def import_classic_preset(path):
             pk.lfwhm = P(2 * num(cell(4, i)), not held(4, i))
         if shape == 'doniach' and num(cell(4, i)) is not None:
             pk.asym = P(num(cell(4, i)), not held(4, i))
+        if shape == 'emg' and (num(cell(4, i)) or 0) > 0:
+            pk.tail = P(1.0 / num(cell(4, i)), not held(4, i))          # classic: lmfit gamma (1/eV)
         if shape == 'gl' and num(cell(6, i)) is not None:
             pk.mix = P(num(cell(6, i)), not held(6, i))
         if held(13, i) and num(cell(13, i)) is not None:
@@ -371,6 +377,9 @@ def import_classic_preset(path):
             pk.fwhm.min = num(cell(15, i)) * c
         if held(16, i) and num(cell(16, i)) is not None:
             pk.fwhm.max = num(cell(16, i)) * c
+        for p in (pk.center, pk.fwhm):                # limits only act when the value is marked as local
+            if p.min is not None or p.max is not None:
+                p.local = True
         if len(rows) > 29 and 2 * i < len(rows[29]) and rows[29][2 * i] == 0:
             pk.role = 'feature'
         peaks.append(pk)
