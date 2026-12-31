@@ -17,7 +17,7 @@ from PyQt5 import QtCore, QtWidgets
 
 from .. import library
 from ..engine import limits
-from ..model import (AXES, BACKGROUND_GROUPS, BACKGROUNDS, CURVES, ONSET_KINDS, STEP_KINDS, VARIABLES, P,
+from ..model import (AXES, BACKGROUND_GROUPS, BACKGROUNDS, CURVES, DOS_DEGREES, ONSET_KINDS, STEP_KINDS, VARIABLES, P,
                      default_rules)
 from ..report import pm
 from .peakcard import PeakCard
@@ -85,7 +85,8 @@ class Inspector(QtWidgets.QScrollArea):
         self.hv.committed.connect(ctl.set_photon_energy)
         self.hv_lab = muted('Photon energy', False)
         self.wf = NumberEdit(2, -50, 50, 0.1, 'eV')
-        self.wf.setToolTip('Analyser work function. Leave at 0 if the kinetic energies already include it.')
+        self.wf.setToolTip('Analyser work function: BE = hν − KE − work function.\n'
+                           '4 eV unless the file gives one; set 0 if the kinetic energies already include it.')
         self.wf.committed.connect(ctl.set_work_function)
         self.wf_lab = muted('Work function', False)
         s.body.addLayout(_row(self.hv_lab, self.hv, self.wf_lab, self.wf))
@@ -265,6 +266,23 @@ class Inspector(QtWidgets.QScrollArea):
         self.temp.committed.connect(ctl.set_temperature)
         self.temp_hold.toggled.connect(ctl.set_temperature_hold)
         s.body.addLayout(_row(self.temp_lab, self.temp, self.temp_hold))
+        self.dos_lab = muted('Occupied side', False)
+        self.dos = compact(Combo(), 16)
+        for k, name in DOS_DEGREES.items():
+            self.dos.addItem(name, k)
+        self.dos.setToolTip('Slope of the valence-band density of states below the Fermi level, as a polynomial\n'
+                            '1 + d1 s + d2 s² + d3 s³ (s = depth below E_F, eV) that multiplies the Fermi–Dirac\n'
+                            'step before the resolution broadening. It acts only where states are occupied.\n'
+                            'The slope on the empty side (higher-order light, scattered light) is the baseline:\n'
+                            'add a baseline curve → Polynomial.')
+        self.dos.activated.connect(lambda i: ctl.set_dos_degree(self.dos.itemData(i)))
+        s.body.addLayout(_row(self.dos_lab, self.dos))
+        self.b_two_poly = link_button('Two polynomials (as in EX3ms)', ctl.fermi_two_polynomials)
+        self.b_two_poly.setToolTip('Linear slope × Fermi–Dirac step on the occupied side, plus a linear polynomial\n'
+                                   'baseline for the empty side, fitted together. Raise either degree afterwards.')
+        self.fermi_text = muted('')
+        s.body.addLayout(_row(self.b_two_poly))
+        s.body.addWidget(self.fermi_text)
         # absorption-edge step (NEXAFS)
         self.side_lab = muted('Step rises towards', False)
         self.side = compact(Combo(), 10)
@@ -361,8 +379,17 @@ class Inspector(QtWidgets.QScrollArea):
         self.extr.setChecked(bg.use_extrinsic())
         self.extr.blockSignals(False)
         kt = bg.params.get('kt')
-        for w in (self.temp_lab, self.temp, self.temp_hold):
+        for w in (self.temp_lab, self.temp, self.temp_hold, self.dos_lab, self.dos, self.b_two_poly, self.fermi_text):
             w.setVisible(kind == 'fermi')
+        if kind == 'fermi':
+            self.dos.setCurrentIndex(max(self.dos.findData(bg.dos_order()), 0))
+            poly = bg.use_spline() and bg.spline_kind == 'poly'
+            self.fermi_text.setText(
+                'Model: baseline + [' + ('occupied-side polynomial × ' if bg.dos_order() else '') +
+                'Fermi–Dirac step] broadened by the resolution. Baseline: ' +
+                (f'polynomial of degree {bg.spline_degree} (empty side, continues under the edge).' if poly else
+                 'constant. For a sloping empty side, add a baseline curve → Polynomial.'))
+            self.b_two_poly.setVisible(not (bg.dos_order() and poly))
         self.temp.show_value((kt.value if kt is not None else 0.02585) / KB)
         self.temp_hold.show_state(kt is None or not kt.vary)
         step = kind in STEP_KINDS

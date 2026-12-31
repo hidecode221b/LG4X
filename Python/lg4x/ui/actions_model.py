@@ -326,6 +326,31 @@ class ModelActions:
                 node.h = 0.0
         self.edit(fn)
 
+    def set_dos_degree(self, degree):
+        """Fermi edge: degree (0-3) of the density-of-states polynomial that multiplies the Fermi-Dirac step."""
+        degree = int(min(max(int(degree), 0), 3))
+        if self.sp is None or degree == self.sp.spec.background.dos_degree:
+            return
+
+        def fn(s):
+            s.background.dos_degree = degree
+            for k in range(degree + 1, 4):            # coefficients beyond the degree are dropped
+                s.background.params.pop(f'd{k}', None)
+        self.edit(fn)
+
+    def fermi_two_polynomials(self):
+        """The EX3ms Fermi-edge model in one step: a linear density slope on the occupied side times the
+        Fermi-Dirac step, plus a linear polynomial baseline for the empty side (both degrees can be raised)."""
+        def fn(s):
+            bg = s.background
+            bg.dos_degree = max(bg.dos_degree, 1)
+            if not (bg.spline and bg.spline_kind == 'poly'):
+                bg.spline_degree = 1                    # a new polynomial baseline starts linear
+            bg.spline, bg.spline_kind, bg.spline_fit = True, 'poly', True
+        self.edit(fn)
+        self.statusBar().showMessage('Two polynomials: occupied-side slope × Fermi–Dirac step, plus a polynomial '
+                                     'baseline for the empty side. Press Fit.', 8000)
+
     def set_curve_degree(self, degree):
         if int(degree) != self.sp.spec.background.spline_degree:
             self.edit(lambda s: setattr(s.background, 'spline_degree', int(degree)))
@@ -522,15 +547,17 @@ class ModelActions:
             new = Peak(label=name, shape=main.shape, center=P(main.center.value + ln.splitting),
                        fwhm=P(main.fwhm.value), area=P(main.area.value * ln.ratio), mix=main.mix.copy(),
                        lfwhm=main.lfwhm.copy(), asym=main.asym.copy(), tail=main.tail.copy(), link_to=uid, link_area=ln.ratio,
-                       link_shift=ln.splitting, link_width=1.0 if library.partner_width_linked(ln) else None,
+                       link_shift=ln.splitting,
+                       link_width=s.partner_width(library.partner_width_linked(ln), s.options.link_first),
                        color=self._next_color(s))
             s.peaks.insert(s.index(uid) + 1, new)
         self.edit(fn)
 
     def add_all_partners(self):
         sp = self.sp
-        alone = [p.uid for p in sp.spec.peaks if p.role == 'peak' and p.link_to is None and
-                 not any(q.link_to == p.uid for q in sp.spec.peaks)]
+        # every main line without a partner yet, also those that follow the first peak
+        alone = [p.uid for p in sp.spec.peaks if p.role == 'peak' and not sp.spec.is_partner(p) and
+                 not any(q.link_to == p.uid and sp.spec.is_partner(q) for q in sp.spec.peaks)]
         if not alone:
             return
         self._push_undo()

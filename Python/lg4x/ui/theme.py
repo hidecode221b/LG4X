@@ -67,6 +67,7 @@ QToolButton#more::menu-indicator {{ image: none; }}
 QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox {{ background: {t['panel']}; border: 1px solid {t['line']};
     border-radius: 4px; padding: 4px 6px; selection-background-color: {t['accent']}; selection-color: {t['accent_ink']}; }}
 QLineEdit:focus, QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid {t['accent']}; }}
+QLineEdit:disabled, QDoubleSpinBox:disabled, QSpinBox:disabled, QComboBox:disabled {{ color: {t['faint']}; background: {t['window']}; }}
 QLineEdit#peakLabel {{ border: 1px solid transparent; font-weight: 600; padding: 3px 4px; background: transparent; }}
 QLineEdit#peakLabel:hover {{ border-color: {t['line']}; }}
 QLineEdit#peakLabel:focus {{ border-color: {t['accent']}; background: {t['panel']}; }}

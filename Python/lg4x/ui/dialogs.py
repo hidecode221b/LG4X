@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 from PyQt5 import QtCore, QtGui, QtWidgets
 
-from .. import library, plotting, quant
+from .. import crosssection, library, plotting, quant
 from ..engine import limits
 from ..model import (BACKGROUNDS, BG_CONSTANTS, BG_DEFAULTS, BG_VARIABLES, LINK_FIELDS, VARIABLES, P, Rule,
                      default_rules)
@@ -368,6 +368,45 @@ class WindowSizeDialog(QtWidgets.QDialog):
         return self.w.value(), self.h.value()
 
 
+class PhotonEnergyDialog(QtWidgets.QDialog):
+    """Asked once after opening kinetic-energy spectra without a photon energy (e.g. an Avantage Excel export):
+    one photon energy and work function for all of them, so they are shown in binding energy at once."""
+
+    def __init__(self, names, hv, wf, hint_from='', parent=None):
+        super().__init__(parent)
+        self.setWindowTitle('Photon energy')
+        lay = QtWidgets.QVBoxLayout(self)
+        shown = ', '.join(names[:6]) + (f' and {len(names) - 6} more' if len(names) > 6 else '')
+        lay.addWidget(note(f'{len(names)} spectr{"um" if len(names) == 1 else "a"} on a kinetic-energy scale without a '
+                           f'photon energy: {shown}.\n\nBinding energy = photon energy − kinetic energy − work function. '
+                           'Enter the photon energy of the measurement to show them in binding energy. You can change '
+                           'both values later in step 1 of each spectrum.'))
+        if hint_from:
+            lay.addWidget(muted(f'Suggested from {hint_from}: check it against your logbook.'))
+        form = QtWidgets.QFormLayout()
+        self.hv = NumberEdit(2, 0, 20000, 1, 'eV', width=110)
+        self.hv.show_value(hv or 0)
+        self.wf = NumberEdit(2, -20, 20, 0.1, 'eV', width=110)
+        self.wf.show_value(wf or 0)
+        self.wf.setToolTip('4 eV unless the file gives one. Set 0 when the instrument already gives kinetic energies\n'
+                           'relative to the Fermi level;\n'
+                           'correct the remaining offset afterwards with a reference (Au 4f, Fermi edge).')
+        form.addRow('Photon energy', self.hv)
+        form.addRow('Work function', self.wf)
+        lay.addLayout(form)
+        bb = QtWidgets.QDialogButtonBox()
+        self.b_ok = bb.addButton('Show in binding energy', QtWidgets.QDialogButtonBox.AcceptRole)
+        bb.addButton('Keep kinetic energy', QtWidgets.QDialogButtonBox.RejectRole)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        self.hv.valueChanged.connect(lambda v: self.b_ok.setEnabled(v > 0))
+        self.b_ok.setEnabled(self.hv.value() > 0)
+        lay.addWidget(bb)
+
+    def values(self):
+        return float(self.hv.value()), float(self.wf.value())
+
+
 # --------------------------------------------------------------------------
 # links, calibration, composition
 # --------------------------------------------------------------------------
@@ -520,8 +559,75 @@ class BarStrip(QtWidgets.QWidget):
                        f'{q.percent:.1f} %')
 
 
+class GeometryDialog(QtWidgets.QDialog):
+    """Light polarisation and analyser angle for the angular (beta) correction of sensitivity factors."""
+
+    def __init__(self, geometry, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle('Light polarisation and analyser angle')
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setSpacing(10)
+        lay.addWidget(note('Electrons of different levels leave the atom in different directions. How strongly depends on '
+                           'the level (β) and on the angle between the polarisation of the light and the analyser. The '
+                           'sensitivity factors are multiplied by the share that goes towards the analyser.'))
+        self.on = QtWidgets.QCheckBox('Correct the sensitivity factors for the angular distribution (β)')
+        self.on.setChecked(geometry.enabled)
+        lay.addWidget(self.on)
+        form = QtWidgets.QFormLayout()
+        self.pol = NumberEdit(1, 0, 100, 5, '%', width=110)
+        self.pol.show_value(100 * geometry.polarisation)
+        self.pol.setToolTip('Degree of linear polarisation: 100 % for a planar undulator on axis,\n'
+                            '0 % for a laboratory X-ray source, a helium lamp or circular polarisation.')
+        self.te = NumberEdit(1, 0, 90, 1, '°', width=110)
+        self.te.show_value(geometry.theta_e)
+        self.tk = NumberEdit(1, 0, 90, 1, '°', width=110)
+        self.tk.show_value(geometry.theta_k)
+        self.acc = NumberEdit(1, 0, 45, 1, '°', width=110)
+        self.acc.show_value(geometry.acceptance)
+        self.acc.setToolTip('Half-angle of the cone the analyser lens accepts (0 = a single direction).\n'
+                            'It matters most when the polarisation is near 90° to the analyser.')
+        form.addRow('Linear polarisation', self.pol)
+        form.addRow('Angle between polarisation and analyser', self.te)
+        form.addRow('Angle between light beam and analyser', self.tk)
+        form.addRow('Analyser acceptance (half-angle)', self.acc)
+        lay.addLayout(form)
+        lay.addWidget(note('The angles are measured from the analyser direction, not from the sample surface. If the analyser '
+                           'looks along the surface normal and the polarisation is tilted by α from the surface plane, the '
+                           'first angle is 90° − α: 90° when the polarisation lies in the surface (s-polarised). At 54.7° '
+                           'there is no correction.'))
+        self.preview = note('')
+        lay.addWidget(self.preview)
+        self.bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+        self.bb.accepted.connect(self.accept)
+        self.bb.rejected.connect(self.reject)
+        lay.addWidget(self.bb)
+        self.on.toggled.connect(self._update)
+        for box in (self.pol, self.te, self.tk, self.acc):
+            box.valueChanged.connect(self._update)
+        self._update()
+
+    def geometry_values(self):
+        def angle(box):                                 # the field shows one decimal: keep the exact magic angle
+            return crosssection.MAGIC if abs(box.value() - crosssection.MAGIC) < 0.051 else float(box.value())
+        return crosssection.Geometry(self.on.isChecked(), self.pol.value() / 100, angle(self.te), angle(self.tk),
+                                     float(self.acc.value()))
+
+    def _update(self, *_):
+        on = self.on.isChecked()
+        self.pol.setEnabled(on)
+        self.acc.setEnabled(on)
+        self.te.setEnabled(on and self.pol.value() > 0)
+        self.tk.setEnabled(on and self.pol.value() < 100)
+        g = self.geometry_values()
+        bad = g.problem() if on else ''
+        self.bb.button(QtWidgets.QDialogButtonBox.Ok).setEnabled(not bad)
+        self.preview.setText(bad or ('Angular factor: ' + ', '.join(
+            f'{max(g.weight(b), 0):.2f} for β = {b:g}{" (s levels)" if b == 2 else ""}' for b in (2, 1.5, 1, 0.5)) + '.'
+            if on else 'Off: the factors describe the average over all directions.'))
+
+
 class CompositionDialog(QtWidgets.QDialog):
-    COLS = ['Region', 'Core level', 'Atomic %', 'Peak area', 'Sensitivity factor', 'Lines counted']
+    COLS = ['Region', 'Core level', 'Atomic %', 'Peak area', 'Sensitivity factor', 'Lines counted', 'Photon energy']
 
     def __init__(self, spectra, parent=None):
         super().__init__(parent)
@@ -533,7 +639,26 @@ class CompositionDialog(QtWidgets.QDialog):
         lay = QtWidgets.QVBoxLayout(self)
         lay.setSpacing(10)
         lay.addWidget(note('Atomic percent from the fitted peak areas of each region, divided by the sensitivity factor '
-                            'of its core level (Scofield, Al Kα, C 1s = 1). Tick the regions that belong to the same sample.'))
+                            'of its core level. Tick the regions that belong to the same sample.'))
+        self.correct = compact(Combo(), 30)
+        self.correct.addItem('Corrected to the photon energy (Scofield × σ(hν) / σ(Al Kα))', True)
+        self.correct.addItem('Al Kα values as tabulated (Scofield, C 1s = 1)', False)
+        self.correct.setToolTip('The Scofield factors hold for Al Kα (1486.6 eV). At another photon energy each one is\n'
+                                'multiplied by σ(hν) / σ(1486.6 eV) of the same level (Yeh–Lindau cross-sections, as in\n'
+                                'EX3ms). The photon energy is the one in step 1 of each spectrum.')
+        self.correct.setCurrentIndex(0 if getattr(parent, 'rsf_correct', True) else 1)
+        self.correct.currentIndexChanged.connect(self._set_correct)
+        top = QtWidgets.QHBoxLayout()
+        top.addWidget(muted('Sensitivity factors', False))
+        top.addWidget(self.correct, 1)
+        lay.addLayout(top)
+        geo = QtWidgets.QHBoxLayout()
+        self.geo_text = muted('', False)
+        self.b_geo = QtWidgets.QPushButton('Polarisation and angle…')
+        self.b_geo.clicked.connect(self._geometry_dialog)
+        geo.addWidget(self.geo_text, 1)
+        geo.addWidget(self.b_geo)
+        lay.addLayout(geo)
         self.table = QtWidgets.QTableWidget(len(self.spectra), len(self.COLS))
         self.table.setHorizontalHeaderLabels(self.COLS)
         self.table.verticalHeader().setVisible(False)
@@ -544,6 +669,7 @@ class CompositionDialog(QtWidgets.QDialog):
         for c in range(len(self.COLS)):
             hh.setSectionResizeMode(c, QtWidgets.QHeaderView.Stretch if c == 5 else QtWidgets.QHeaderView.ResizeToContents)
         self.table.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        hh.moveSection(6, 2)                      # photon energy is shown beside the core level
         rowh = self.fontMetrics().height() + 18
         self.table.verticalHeader().setDefaultSectionSize(rowh)
         self.table.setMinimumHeight(hh.sizeHint().height() + rowh * max(len(self.spectra), 1) + 8)
@@ -570,10 +696,12 @@ class CompositionDialog(QtWidgets.QDialog):
         self.note = muted('Error bars come from the fits only. Sensitivity factors and the missing transmission correction '
                           'typically add 10–20 %, so treat small differences with care.')
         lay.addWidget(self.note)
+        self.warn = note('')
+        lay.addWidget(self.warn)
         self._build()
         self._busy = False
         self.refresh()
-        need = sum(self.table.columnWidth(c) for c in range(5)) + 190
+        need = sum(self.table.columnWidth(c) for c in (0, 1, 2, 3, 4, 6)) + 190
         self.resize(max(760, need), self.sizeHint().height())
 
     def _build(self):
@@ -595,6 +723,19 @@ class CompositionDialog(QtWidgets.QDialog):
             cb.currentTextChanged.connect(lambda txt, u=sp.uid: self._set_line(u, txt))
             t.setCellWidget(r, 1, cb)
         t.itemChanged.connect(self._item)
+
+    def _geometry(self):
+        return getattr(self.parent(), 'geometry_beta', None)
+
+    def _geometry_dialog(self):
+        if hasattr(self.parent(), 'geometry_dialog'):
+            self.parent().geometry_dialog()
+            self.refresh()
+
+    def _set_correct(self, i):
+        if hasattr(self.parent(), 'rsf_correct'):
+            self.parent().rsf_correct = bool(self.correct.itemData(i))        # also used by Save report
+        self.refresh()
 
     def _set_line(self, uid, txt):
         if library.line(txt.strip()):
@@ -624,10 +765,15 @@ class CompositionDialog(QtWidgets.QDialog):
 
     def rows(self):
         use = [s for s in self.spectra if self.include.get(s.uid)]
-        return quant.quantify(use, self.lines, self.both, self.rsf, self.exp.value())
+        return quant.quantify(use, self.lines, self.both, self.rsf, self.exp.value(),
+                              bool(self.correct.currentData()), self._geometry())
 
     def refresh(self):
         self._busy = True
+        g, by_hv = self._geometry(), bool(self.correct.currentData())
+        self.b_geo.setEnabled(by_hv)
+        self.geo_text.setText('Angular distribution (β): ' + (
+            'corrected, ' + g.describe() if (g is not None and g.enabled and by_hv) else 'not corrected'))
         rows_list = self.rows()
         rows = {q.uid: q for q in rows_list}
         t = self.table
@@ -653,25 +799,41 @@ class CompositionDialog(QtWidgets.QDialog):
                 t.setItem(r, 5, it)
             pct = (pm(q.percent, q.percent_err, maxdig=2) + (f'   ({q.note})' if 'counted in two' in q.note else '')) if q \
                 else ('choose a core level' if ln is None else 'not included')
-            vals = {2: pct, 3: pm(sp.result.stats['area_total'], sp.result.stats.get('area_total_err')),
-                    4: f'{q.rsf:.4g}' if q else ('' if ln is None else f'{ln.rsf:.4g}')}
+            if q and q.rsf <= 0:
+                pct = 'no factor'
+            vals = {6: f'{sp.hv:g} eV' if sp.hv else 'unknown', 2: pct, 3: pm(sp.result.stats['area_total'], sp.result.stats.get('area_total_err')),
+                    4: (f'{q.rsf:.4g}' if q.rsf > 0 else '–') if q else ('' if ln is None else f'{ln.rsf:.4g}')}
             for c, v in vals.items():
                 it = QtWidgets.QTableWidgetItem(v)
                 if c != 4:
                     it.setFlags(QtCore.Qt.ItemIsEnabled)
                 else:
-                    it.setToolTip('Double-click to type your own sensitivity factor')
+                    tip = 'Double-click to type your own sensitivity factor'
+                    if q and q.scale and not q.own:
+                        tip = f'{q.rsf_al:.4g} (Al Kα) × {q.scale:.4g} (σ ratio)' + (
+                            f' × {q.angular:.4g} (angular, β = {q.beta:.3g})' if q.beta is not None and q.angular else ''
+                        ) + f' = {q.rsf:.4g}\n' + tip
+                    it.setToolTip(tip)
                 if c == 2 and q:
                     f = it.font()
                     f.setBold(True)
                     it.setFont(f)
                 t.setItem(r, c, it)
-        self.bars.set_rows(rows_list)
+        self.bars.set_rows([q for q in rows_list if q.rsf > 0])
+        msgs = [f'{q.spectrum}: {q.warning}.' for q in rows_list if q.warning]
+        if quant.mixed_energies(rows_list):
+            msgs.append(quant.MIXED_NOTE)
+        self.warn.setText('\n'.join(msgs))
+        self.warn.setVisible(bool(msgs))
         self._busy = False
 
     def copy(self):
-        lines = ['Region\tCore level\tAtomic %\tAtomic % error\tPeak area\tSensitivity factor']
+        lines = ['Region\tCore level\tAtomic %\tAtomic % error\tPeak area\tSensitivity factor\tPhoton energy (eV)\tAl Ka factor'
+                 '\tsigma ratio\tbeta\tAngular factor']
         for q in self.rows():
             err = '' if q.percent_err is None else f'{q.percent_err:.3f}'
-            lines.append(f'{q.spectrum}\t{q.line}\t{q.percent:.3f}\t{err}\t{q.area:.6g}\t{q.rsf:.4g}')
+            lines.append(f'{q.spectrum}\t{q.line}\t{q.percent:.3f}\t{err}\t{q.area:.6g}\t{q.rsf:.4g}\t'
+                         f'{q.hv or ""}\t{q.rsf_al:.4g}\t{"" if q.scale is None else format(q.scale, ".5g")}\t'
+                         f'{"" if q.beta is None else format(q.beta, ".4g")}\t'
+                         f'{"" if q.angular is None else format(q.angular, ".4g")}')
         QtWidgets.QApplication.clipboard().setText('\n'.join(lines))

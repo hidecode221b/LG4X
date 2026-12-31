@@ -26,6 +26,7 @@ import os
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 from .. import __version__, assist, engine
+from ..crosssection import Geometry
 from ..model import ONSET_KINDS, STEP_KINDS, FitSpec
 from . import guide, theme
 from .actions_files import FileActions
@@ -93,6 +94,8 @@ class MainWindow(QtWidgets.QMainWindow, FileActions, ModelActions, FitActions, V
         self._gesture = False                    # a drag is in progress (one undo step per drag)
         self._project = None
         self._classic = None
+        self.rsf_correct = True                  # composition: sensitivity factors rescaled to the photon energy
+        self.geometry_beta = Geometry()          # light polarisation and analyser angle (angular correction)
         self._reset_caches()
         self._load_settings()
         theme.apply(QtWidgets.QApplication.instance(), self.theme_name, self.text_scale)
@@ -260,6 +263,8 @@ class MainWindow(QtWidgets.QMainWindow, FileActions, ModelActions, FitActions, V
         self.a_apply = act('Apply this model to the other regions of the same core level', self.apply_model)
         self.a_rules = act('Limits for all peaks…', self.rules_dialog)
         self.a_comp = act('Composition…', self.composition_dialog)
+        self.a_geo = act('Light polarisation and analyser angle…', self.geometry_dialog, None,
+                         'Angular (β) correction of the sensitivity factors')
         self.a_ident = act('Identify the peaks of a survey scan', self.identify_survey)
         self.a_about = act('About LG4X', self.about)
         self.a_keys = act('Mouse, keyboard and window', self.show_help, 'F1')
@@ -276,10 +281,20 @@ class MainWindow(QtWidgets.QMainWindow, FileActions, ModelActions, FitActions, V
         self.a_view = act('Fit view', lambda: self.plot.fit_view(), 'F', 'Show the whole fit range again')
         self._build_menus()
         self._build_toolbar()
-        self.cursor_label = QtWidgets.QLabel()                   # energy and intensity under the pointer
-        self.cursor_label.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-        self.cursor_label.setFixedWidth(self.fontMetrics().horizontalAdvance('00000.00 eV    0000000.00') + 16)
-        self.statusBar().addPermanentWidget(self.cursor_label)
+        self.cursor_label = self.plot.readout                    # energy and intensity: beside the pointer on the plot
+        # fit progress: a bar and a Stop button at the right of the status bar, shown only while fitting
+        self.fit_bar = QtWidgets.QProgressBar()
+        self.fit_bar.setTextVisible(False)
+        self.fit_bar.setFixedWidth(160)
+        self.fit_bar.setFixedHeight(max(self.fontMetrics().height() - 2, 10))
+        self.fit_bar.hide()
+        self.b_stop = QtWidgets.QPushButton('Stop')
+        self.b_stop.setToolTip('Stop the fit; the model stays as it was before pressing Fit (Esc).')
+        self.b_stop.setShortcut(QtGui.QKeySequence(QtCore.Qt.Key_Escape))
+        self.b_stop.clicked.connect(self.stop_fit)
+        self.b_stop.hide()
+        self.statusBar().addPermanentWidget(self.fit_bar)
+        self.statusBar().addPermanentWidget(self.b_stop)
         self.statusBar().showMessage(f'LG4X {__version__}')
 
     def _build_menus(self):
@@ -293,7 +308,7 @@ class MainWindow(QtWidgets.QMainWindow, FileActions, ModelActions, FitActions, V
                                   self.a_record, self.a_csv, self.a_png, None, self.a_quit))
         fill(mb.addMenu('Edit'), (self.a_undo, self.a_redo, None, self.a_del, self.a_clear_peaks))
         fill(mb.addMenu('Fit'), (self.a_fit, self.a_fitall, self.a_apply, None, self.a_rules, None, self.a_ident,
-                                 self.a_comp))
+                                 self.a_comp, self.a_geo))
         view = mb.addMenu('View')
         fill(view, (*self.tools.values(), self.a_view, None))
         self._build_view_menu(view)
@@ -340,7 +355,7 @@ class MainWindow(QtWidgets.QMainWindow, FileActions, ModelActions, FitActions, V
             view.addSeparator() if a is None else view.addAction(a)
 
     def _build_toolbar(self):
-        tb = self.addToolBar('Main')
+        tb = self.toolbar = self.addToolBar('Main')
         tb.setMovable(False)
         tb.setToolButtonStyle(QtCore.Qt.ToolButtonTextOnly)
         for a in (self.a_open, self.a_save, None, self.a_undo, self.a_redo, None, *self.tools.values(), self.a_view):
@@ -559,8 +574,7 @@ class MainWindow(QtWidgets.QMainWindow, FileActions, ModelActions, FitActions, V
         self.hint.setText(text or self._tool_hint())
 
     def _cursor(self, x, y):
-        """Energy and intensity under the pointer, in the status bar (a fixed-width field: nothing moves)."""
-        self.cursor_label.setText(f'{x:.2f} eV    {y:.6g}')
+        """The plot shows the energy and intensity beside the pointer itself (PlotView.show_readout)."""
 
     def _tool_hint(self):
         if self.sp is None:

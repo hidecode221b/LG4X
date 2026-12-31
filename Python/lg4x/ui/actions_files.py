@@ -45,6 +45,7 @@ class FileActions:
         finally:
             self._busy(False)
         if new:
+            self._ask_photon_energy(new)
             first = len(self.spectra)
             self.spectra += new
             narrow = [i for i, s in enumerate(new) if s.spec.line]
@@ -54,6 +55,37 @@ class FileActions:
             self.statusBar().showMessage(f'Opened {len(new)} spectr{"um" if len(new) == 1 else "a"}.', 6000)
         if failed:
             self._warn('Some files could not be opened', '\n'.join(failed))
+
+    def _ask_photon_energy(self, new):
+        """Kinetic-energy XPS/UPS spectra opened without a photon energy (an Avantage Excel export has none):
+        ask once for all of them.  The suggestion is a photon energy found in the file or folder names, else the
+        last value entered."""
+        ke = [s for s in new if s.axis == 'KE' and s.hv is None and str(s.meta.get('technique', 'XPS')) in ('XPS', 'UPS')]
+        if not ke:
+            return
+        from .dialogs import PhotonEnergyDialog
+        st = self._settings()
+        hint = next((s.meta['hv_hint'] for s in ke if s.meta.get('hv_hint')), None)
+        try:
+            last_hv = float(st.value('import/hv', 0)) if st else 0.0
+        except (TypeError, ValueError):
+            last_hv = 0.0
+        last_wf = ke[0].wf                         # the file's work function, else DEFAULT_WF (4 eV)
+        src = ''
+        if hint:
+            src = next((str(s.meta.get('Description') or '') for s in ke if s.meta.get('hv_hint')), '') or 'the file name'
+            src = f'the folder name "{src}"' if src != 'the file name' else src
+        dlg = PhotonEnergyDialog([s.name for s in ke], hint or last_hv, last_wf, src, self)
+        if not dlg.exec_():
+            return
+        hv, wf = dlg.values()
+        if hv <= 0:
+            return
+        for s in ke:
+            s.hv, s.wf = hv, wf
+            project.prepare(s)                    # now in binding energy: recognise the core level, choose a background
+        if st is not None:
+            st.setValue('import/hv', hv)
 
     def load_examples(self):
         first = len(self.spectra)
@@ -224,7 +256,7 @@ class FileActions:
         self._reset_caches()
         self._gesture = False
         self.refresh(reset_view=True)
-        self.cursor_label.setText('')
+        self.plot.hide_readout()
         self.statusBar().showMessage('All spectra closed.', 5000)
 
     def save_report(self):
@@ -236,7 +268,7 @@ class FileActions:
             return
         if not path.lower().endswith(('.html', '.htm')):
             path += '.html'
-        rows = quant.quantify(fitted) if len([s for s in fitted if library.line(s.spec.line)]) > 1 else None
+        rows = quant.quantify(fitted, correct=self.rsf_correct, geometry=self.geometry_beta) if len([s for s in fitted if library.line(s.spec.line)]) > 1 else None
         self._busy(True)
         try:
             report.html_report(self.spectra, path, rows)

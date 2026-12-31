@@ -92,6 +92,12 @@ class PlotView(QtWidgets.QWidget):
         connect('motion_notify_event', self._on_move)
         connect('button_release_event', self._on_release)
         self.canvas.installEventFilter(self)          # wheel, trackpad swipe and pinch
+        # energy and intensity under the pointer, shown beside it (it floats: the plot never changes size)
+        self.readout = QtWidgets.QLabel(self.canvas)
+        self.readout.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents, True)
+        self.readout.setTextFormat(QtCore.Qt.PlainText)
+        self.readout.hide()
+        self._style_readout()
         self.redraw()
 
     # ------------------------------------------------------------------ layout and state
@@ -110,7 +116,44 @@ class PlotView(QtWidgets.QWidget):
     def set_theme(self, name):
         self.theme = name
         self.fig.set_facecolor(plotting.THEMES[name]['panel'])
+        self._style_readout()
         self.redraw()
+
+    # ------------------------------------------------------------------ pointer readout
+    READOUT_OFFSET = (16, 14)                         # pixels right of and below the pointer
+
+    def _style_readout(self):
+        t = plotting.THEMES[self.theme]
+        self.readout.setStyleSheet(f'QLabel {{ background: {t["panel"]}; color: {t["ink"]}; border: 1px solid {t["line"]};'
+                                   f' border-radius: 4px; padding: 2px 6px; }}')
+
+    def readout_text(self, x, y):
+        sp = self.spectrum
+        axis = {'BE': 'BE', 'KE': 'KE', 'PE': 'h\u03bd'}.get(sp.shown_axis() if sp is not None else 'BE', '')
+        return f'{axis} {x:.2f} eV\n{y:.6g}'
+
+    def show_readout(self, x, y):
+        """Put the energy and intensity at (x, y) in a small box beside that point of the plot.  It moves to the
+        other side of the pointer near the right or bottom edge, so it stays inside the plot."""
+        if x is None or y is None or self.spectrum is None:
+            return self.hide_readout()
+        self.readout.setText(self.readout_text(x, y))
+        self.readout.adjustSize()
+        ratio = getattr(self.canvas, 'device_pixel_ratio', None) or getattr(self.canvas, '_dpi_ratio', 1.0)
+        px, py = self._px(x, y)
+        wx, wy = px / ratio, self.canvas.height() - py / ratio            # widget pixels, origin top-left
+        dx, dy = self.READOUT_OFFSET
+        w, h = self.readout.width(), self.readout.height()
+        bb = self.ax.bbox
+        right, bottom = bb.x1 / ratio, self.canvas.height() - bb.y0 / ratio
+        left_x = wx + dx if wx + dx + w <= right else wx - dx - w
+        top_y = wy + dy if wy + dy + h <= bottom else wy - dy - h
+        self.readout.move(int(round(left_x)), int(round(top_y)))
+        self.readout.show()
+        self.readout.raise_()
+
+    def hide_readout(self):
+        self.readout.hide()
 
     def set_scale(self, scale):
         self.scale = float(scale)
@@ -126,6 +169,8 @@ class PlotView(QtWidgets.QWidget):
         """Draw this spectrum with a preview or fit result (or None for data only)."""
         if reset_view or spectrum is not self.spectrum:
             self._view = None
+        if spectrum is not self.spectrum:
+            self.hide_readout()
         self.spectrum, self.result, self.selected = spectrum, result, selected
         self.labels, self.markers = labels or [], markers or []
         self.redraw()
@@ -368,6 +413,7 @@ class PlotView(QtWidgets.QWidget):
             return
         d = self._drag
         self.cursor.emit(float(x), float(y))
+        self.show_readout(float(x), float(y))
         if d is None:
             if self.tool in ('select', 'spline'):
                 h = self._nearest(x, y)
@@ -497,6 +543,8 @@ class PlotView(QtWidgets.QWidget):
         """Wheel, trackpad swipe and pinch on the canvas (matplotlib would only pass on vertical wheel steps)."""
         if obj is self.canvas and self.spectrum is not None:
             kind = event.type()
+            if kind == QtCore.QEvent.Leave:
+                self.hide_readout()
             if kind == QtCore.QEvent.Wheel:
                 pos = event.position() if hasattr(event, 'position') else event.pos()
                 x, y = self._data_at_widget_pos(pos)
@@ -533,6 +581,7 @@ class PlotView(QtWidgets.QWidget):
 
     def _on_move(self, e):
         if self._drag is None and e.inaxes is not self.ax:
+            self.hide_readout()
             return
         x, y = self._xy(e)
         self.move(x, y)

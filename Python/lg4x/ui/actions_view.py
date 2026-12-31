@@ -5,9 +5,13 @@ QSettings (unless the window was created with ``remember=False``, as the tests d
 """
 from __future__ import annotations
 
+import json
+from dataclasses import asdict
+
 from PyQt5 import QtCore, QtWidgets
 
 from .. import __version__
+from ..crosssection import Geometry
 from . import theme
 from .dialogs import WindowSizeDialog
 
@@ -31,6 +35,7 @@ class ViewActions:
             self.text_scale = min(max(float(s.value('text_scale', 1.0)), 0.7), 2.0)
         except (TypeError, ValueError):
             self.text_scale = 1.0
+        self._load_geometry(s)
         axis = str(s.value('scroll_axis', 'x'))
         self.scroll_axis = axis if axis in ('x', 'y', 'both') else 'x'
         self.show_names = str(s.value('show_names', 'true')).lower() != 'false'
@@ -52,6 +57,19 @@ class ViewActions:
             self.left_panel.setVisible(False)
         if s is not None and str(s.value('maximized', 'false')).lower() == 'true':
             self.setWindowState(self.windowState() | QtCore.Qt.WindowMaximized)
+
+    def _load_geometry(self, s):
+        try:
+            d = json.loads(str(s.value('beta_geometry', '') or '{}'))
+            self.geometry_beta = Geometry(bool(d.get('enabled', False)),
+                                          *(float(d[k]) for k in ('polarisation', 'theta_e', 'theta_k', 'acceptance')))
+        except (KeyError, TypeError, ValueError):
+            pass                                            # nothing stored yet: keep the default (off)
+
+    def _save_geometry(self):
+        s = self._settings()
+        if s is not None:
+            s.setValue('beta_geometry', json.dumps(asdict(self.geometry_beta)))
 
     def _save_settings(self):
         s = self._settings()
