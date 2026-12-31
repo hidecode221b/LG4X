@@ -517,4 +517,141 @@ d0 = xp.tougaard_kernel(np.array([5.0, 20.0, 60.0]), 1643.0, 1.0, 0.0)
 d1 = xp.tougaard_kernel(np.array([5.0, 20.0, 60.0]), 1643.0, 1.0, 1.0)
 check('D = 1 instead of 0 changes the universal kernel by less than 0.02 %', np.max(np.abs(d1 / d0 - 1)) < 2e-4, f'{np.max(np.abs(d1 / d0 - 1)):.1e}')
 
+# ---- Fermi edge with two polynomials (EX3ms model): occupied-side density slope x FD, plus a baseline polynomial
+import json as _json
+import reproduce_fit as _RF
+from lg4x import record as _record
+_rng = np.random.default_rng(5)
+_x = np.round(np.linspace(1.0, -0.6, 321), 4)
+_truth = xp.fermi_dirac_conv(_x, 3000, 0.0, 0.02585, -1.0, 0.30, (0.35,)) + 250 - 120 * _x
+_y = _rng.poisson(_truth).astype(float)
+
+
+def _fermi_fit(dos, poly, x=_x, axis='BE', hv=21.22):
+    bg = Background('fermi', params={'kt': P(0.02585, vary=False)}, dos_degree=dos, spline=poly, spline_kind='poly',
+                    spline_degree=1)
+    sp = Spectrum('Au EF', x, _y, axis=axis, hv=hv, wf=0.0, spec=FitSpec(background=bg))
+    r = engine.run(sp)
+    sp.result = r
+    return sp, r
+
+
+_, r_flat = _fermi_fit(0, False)
+sp2, r_two = _fermi_fit(1, True)
+st1, st2 = r_flat.stats, r_two.stats
+check('Fermi edge, sloping DOS and baseline: the flat model is biased (E_F, resolution, χ²)',
+      abs(st1['ef']) > 0.02 and st1['redchi'] > 2, f"E_F {1000 * st1['ef']:+.1f} meV, gw {st1['gw']:.3f}, χ²r {st1['redchi']:.2f}")
+check('two-polynomial model recovers E_F, resolution and slope (truth 0 meV, 0.300 eV, 0.35/eV)',
+      abs(st2['ef']) < 3 * st2['ef_err'] + 1e-3 and abs(st2['gw'] - 0.30) < 3 * st2['gw_err'] + 2e-3 and
+      abs(r_two.spec.background.params['d1'].value - 0.35) < 0.05 and st2['redchi'] < 1.3,
+      f"E_F {1000 * st2['ef']:+.1f} ± {1000 * st2['ef_err']:.1f} meV, gw {st2['gw']:.3f} ± {st2['gw_err']:.3f} eV, "
+      f"d1 {r_two.spec.background.params['d1'].value:.3f}, χ²r {st2['redchi']:.2f}")
+rec = _json.loads(_json.dumps(_record.fit_record(sp2), default=float))
+check('fit record names the density degree; reproduce_fit.py rebuilds the two-polynomial edge',
+      rec['fermi_edge']['dos_degree'] == 1 and _RF.compare(rec) < 1e-6, f"{_RF.compare(rec):.1e}")
+# the same edge on a kinetic-energy axis: the density slope keeps its meaning (depth below E_F)
+_ke = np.round(21.22 - _x, 4)
+_, r_ke = _fermi_fit(1, True, x=_ke, axis='KE', hv=None)
+check('kinetic-energy axis: same E_F (as KE), resolution and density slope',
+      abs(r_ke.stats['ef'] - 21.22) < 0.005 and abs(r_ke.stats['gw'] - st2['gw']) < 0.01 and
+      abs(r_ke.spec.background.params['d1'].value - r_two.spec.background.params['d1'].value) < 0.02,
+      f"E_F {r_ke.stats['ef']:.3f} eV KE, d1 {r_ke.spec.background.params['d1'].value:.3f}")
+# progress reports and stopping
+calls = []
+_sp3 = Spectrum('Au EF', _x, _y, hv=21.22, spec=FitSpec(background=Background('fermi', dos_degree=2)))
+engine.run(_sp3, progress=lambda stage, n, chi: calls.append((stage, n, chi)) and False)
+check('progress is reported during the fit (stage, evaluations, reduced χ²)',
+      len(calls) > 10 and calls[-1][1] > calls[0][1] and all(np.isfinite(c[2]) for c in calls), f'{len(calls)} reports')
+try:
+    engine.run(_sp3, progress=lambda stage, n, chi: n > 5)
+    check('a True answer from progress stops the fit', False)
+except engine.FitStopped:
+    check('a True answer from progress stops the fit', True)
+
+# ---- sensitivity factors at the photon energy (EX3ms: RSF x sigma(hv) / sigma(1486.6))
+from lg4x import crosssection as _cs
+from lg4x import report as _report
+check('every library level has a cross-section table that covers Al Kα',
+      all(_cs.sigma(n, _cs.AL_KA) for n in library.LINES), f'{len(library.LINES)} levels')
+_c1s = library.line('C 1s')
+check('tabulated values and linear interpolation (C 1s: 295 eV 0.9132, 300 eV 0.8591 Mb)',
+      _cs.sigma('C 1s', 295) == 0.9132 and abs(_cs.sigma('C 1s', 297.5) - (0.9132 + 0.8591) / 2) < 1e-12)
+check('Al Kα and unknown photon energy leave the factor unchanged; the unknown one says so',
+      _cs.factor(_c1s, 1486.6) == (1.0, '') and _cs.factor(_c1s, 1486.7)[0] == 1.0 and
+      _cs.factor(_c1s, None)[0] == 1.0 and 'unknown' in _cs.factor(_c1s, None)[1])
+check('no factor below the threshold or beyond the tables; a warning just above the threshold',
+      _cs.factor(_c1s, 250)[0] is None and _cs.factor(_c1s, 290)[0] is None and _cs.factor(_c1s, 2984)[0] is None and
+      'threshold' in _cs.factor(library.line('O 1s'), 560)[1] and not _cs.factor(library.line('O 1s'), 700)[1])
+_ratio = [_cs.sigma(n, 1486.6) / _cs.sigma('C 1s', 1486.6) / ln.rsf for n, ln in library.LINES.items()]
+check('at Al Kα the tables agree with the Scofield factors (median ratio)', abs(np.median(_ratio) - 1) < 0.05,
+      f'{np.median(_ratio):.3f}')
+# a sample of known composition, areas made with the cross-sections at 700 eV
+import copy as _copy
+_c, _o = _copy.deepcopy(ex[0]), _copy.deepcopy(ex[1])
+_c.hv = _o.hv = 700.0
+_f = [_cs.factor(library.line(n), 700.0)[0] for n in ('C 1s', 'O 1s')]
+_c.result.stats['area_total'] = 10 * library.line('C 1s').rsf * _f[0]
+_o.result.stats['area_total'] = 4 * library.line('O 1s').rsf * _f[1]
+_new, _old = quant.quantify([_c, _o]), quant.quantify([_c, _o], correct=False)
+check('composition at 700 eV: corrected factors return C 10 : O 4, Al Kα factors do not',
+      abs(_new[0].percent - 1000 / 14) < 1e-9 and abs(_old[0].percent - 1000 / 14) > 1,
+      f'C {_new[0].percent:.2f} % corrected, {_old[0].percent:.2f} % uncorrected')
+_c.hv = 250.0
+_rows = quant.quantify([_c, _o])
+check('a level without a factor is left out, not counted as 0 %', np.isnan(_rows[0].percent) and _rows[1].percent == 100
+      and 'cannot be excited' in _rows[0].warning)
+check('own factors win; different photon energies are flagged', quant.quantify([_c, _o], rsf={_c.uid: 2.0})[0].rsf == 2.0
+      and quant.mixed_energies(quant.quantify([_c, _o], rsf={_c.uid: 2.0})) and not quant.mixed_energies(_new))
+check('the methods text cites the cross-sections only when they were used',
+      'Yeh' in _report.methods_text([_c, _o], _new) and 'Yeh' not in _report.methods_text([_c, _o], _old))
+
+# ---- angular distribution (beta) correction
+import math as _m
+_G = _cs.Geometry
+
+
+def _ex3ms(b, P_, th):                          # EX3ms: 1 + P beta (3 cos^2 theta - 1)/2, P = 1 or -0.5
+    return 1 + P_ * b * 0.5 * (3 * _m.cos(_m.radians(th)) ** 2 - 1)
+
+
+check('angular factor equals the EX3ms formula for polarised (P = 1) and unpolarised (P = -0.5) light',
+      all(abs(_G(True, 1, t).weight(b) - _ex3ms(b, 1, t)) < 1e-12 and
+          abs(_G(True, 0, 20, t).weight(b) - _ex3ms(b, -0.5, t)) < 1e-12 for t in (0, 30, 45, 54.7, 75, 90) for b in (-1, 0.5, 1.4, 2)))
+_t = np.linspace(0, np.pi, 20001)
+_w = np.array([_G(True, 1, _m.degrees(v)).weight(1.4) for v in _t])
+check('averaged over all directions the factor is 1; it is 1 at the magic angle',
+      abs(np.trapezoid(_w * np.sin(_t), _t) / 2 - 1) < 1e-6 and abs(_G(True, 1, _cs.MAGIC).weight(2) - 1) < 1e-12)
+# partly polarised light = mixture of polarisation along x (share (1+P)/2) and y ((1-P)/2), beam along z
+_n = np.array([0.6, 0.3, _m.sqrt(1 - 0.45)])
+_ang = [_m.degrees(_m.acos(c)) for c in _n]
+_mix = 0.85 * _G(True, 1, _ang[0]).weight(1.7) + 0.15 * _G(True, 1, _ang[1]).weight(1.7)
+check('partly polarised light equals the mixture of two perpendicular polarisations',
+      abs(_G(True, 0.7, _ang[0], _ang[2]).weight(1.7) - _mix) < 1e-12)
+_rng2 = np.random.default_rng(1)
+_c0 = _m.cos(_m.radians(20))
+_cz = _rng2.uniform(_c0, 1, 400000)
+_ph = _rng2.uniform(0, 2 * np.pi, 400000)
+_ct = np.cos(np.radians(70)) * _cz + np.sin(np.radians(70)) * np.sqrt(1 - _cz ** 2) * np.cos(_ph)
+check('acceptance cone: formula equals a Monte-Carlo average over the cone (70°, ±20°)',
+      abs(_G(True, 1, 70, acceptance=20).weight(2) - np.mean(1 + 2 * (1.5 * _ct ** 2 - 0.5))) < 3e-3)
+check('beta: 2 for s levels, interpolated for others (Au 4f 115 eV 0.3631, 120 eV 0.4862)',
+      _cs.beta('C 1s', 700) == 2 and abs(_cs.beta('Au 4f', 117.5) - (0.3631 + 0.4862) / 2) < 1e-9)
+check('impossible angle pairs are refused', _G(True, 0.5, 10, 10).problem() and not _G(True, 0.5, 45, 90).problem()
+      and not _G(True, 1, 10, 10).problem())
+_c.hv = 700.0
+_off, _on = quant.quantify([_c, _o], geometry=_G()), quant.quantify([_c, _o], geometry=_G(True, 1, 30))
+check('switched off nothing changes; C 1s and O 1s (both s levels) keep their ratio when it is on',
+      [q.rsf for q in _off] == [q.rsf for q in _new] and abs(_on[0].percent - _new[0].percent) < 1e-9 and
+      abs(_on[0].rsf / _new[0].rsf - _ex3ms(2, 1, 30)) < 1e-12)
+_cr = quant.quantify([_c, _o], lines={_o.uid: 'Cr 2p'}, geometry=_G(True, 1, 30))
+check('an s and a p level are corrected differently', _cr[1].beta < 1.9 and _cr[1].angular < _cr[0].angular,
+      f'C 1s {_cr[0].angular:.2f}, Cr 2p {_cr[1].angular:.2f} (β {_cr[1].beta:.2f})')
+_90 = quant.quantify([_c, _o], lines={_o.uid: 'Cr 2p'}, geometry=_G(True, 1, 90))
+check('polarisation at 90°: s levels are left out with the reason, p levels stay', np.isnan(_90[0].percent) and
+      'almost no electrons' in _90[0].warning and _90[1].percent == 100)
+check('... with an acceptance cone they are counted, with a warning', 'weak in this direction' in
+      quant.quantify([_c, _o], geometry=_G(True, 1, 90, acceptance=20))[0].warning)
+check('the methods text states the geometry', '30° to the analyser' in _report.methods_text([_c, _o], _on) and
+      'without correction for the photoelectron angular' in _report.methods_text([_c, _o], _off))
+
 print('\nALL PASSED' if ok_all else '\nSOME TESTS FAILED')

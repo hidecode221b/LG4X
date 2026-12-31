@@ -463,7 +463,7 @@ import json
 from lg4x.model import P
 from lg4x.ui.dialogs import BackgroundDialog
 
-# ---- the plot keeps its size whatever the hint says; the pointer position is shown in the status bar
+# ---- the plot keeps its size whatever the hint says; the pointer position is shown beside the pointer
 w.list.setCurrentRow(0)
 settle()
 h0, hint_h = w.plot.height(), w.hint.height()
@@ -473,9 +473,22 @@ for text in ('', 'short', 'A long hint that needs more than one line. ' * 6):
 check('hint line has a fixed height: the plot does not resize when the pointer moves', w.plot.height() == h0 and
       w.hint.height() == hint_h, f'plot height {w.plot.height()} px')
 w.plot.move(286.25, 1234.5)
-width0 = w.cursor_label.width()
-check('pointer position in the status bar, in a field of fixed width', '286.25 eV' in w.cursor_label.text() and
-      '1234.5' in w.cursor_label.text() and w.cursor_label.minimumWidth() == w.cursor_label.maximumWidth() == width0)
+settle()
+ro = w.plot.readout
+px, py = w.plot._px(286.25, 1234.5)
+ratio = getattr(w.plot.canvas, 'device_pixel_ratio', None) or 1.0
+wx, wy = px / ratio, w.plot.canvas.height() - py / ratio
+check('pointer position shown beside the pointer on the plot', ro.isVisible() and 'BE 286.25 eV' in ro.text() and
+      '1234.5' in ro.text() and abs(ro.x() - wx) < 3 * ro.width() and abs(ro.y() - wy) < 3 * ro.height() and
+      w.plot.height() == h0, f'box at ({ro.x()}, {ro.y()}), pointer at ({wx:.0f}, {wy:.0f})')
+xr, yr = w.plot.ax.get_xlim(), w.plot.ax.get_ylim()
+w.plot.move(xr[1] + 0.02 * (xr[0] - xr[1]), yr[0] + 0.02 * (yr[1] - yr[0]))     # bottom-right corner of the plot
+settle()
+bb = w.plot.ax.bbox
+check('near the right and bottom edges the box moves to the other side and stays inside the plot',
+      ro.x() + ro.width() <= bb.x1 / ratio + 1 and ro.y() + ro.height() <= w.plot.canvas.height() - bb.y0 / ratio + 1)
+QtWidgets.QApplication.sendEvent(w.plot.canvas, QtCore.QEvent(QtCore.QEvent.Leave))
+check('the box disappears when the pointer leaves the plot', not ro.isVisible())
 
 # ---- B-spline and polynomial baseline curves
 ins = w.inspector

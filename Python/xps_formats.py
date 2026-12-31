@@ -7,6 +7,9 @@ Supported (validated against example files, see test_formats.py):
     PHI MultiPak            .spe   text header + binary data (PC little-endian
                                    float32 and UNIX big-endian float64)
     Thermo Avantage         .vgd   OLE compound document (needs `olefile`)
+    Thermo Avantage         .xls/.xlsx  Excel export, one sheet per spectrum ('Kinetic Energy (E)' or
+                                   'Binding Energy (E)' column, 'Counts / s' column(s), acquisition
+                                   parameters beside it); needs `xlrd` (.xls) or `openpyxl` (.xlsx)
     generic two-column      .xy/.dat/.txt  (with '#' comments)
 
 VAMAS (.vms/.npl) is handled by vamas.py / vamas_export.py.
@@ -313,12 +316,163 @@ def read_vgd(path):
                     props = p
                     break
     hv = props.get('SourceEnergy')
-    wf = props.get('ChamberWorkFunction', 0.0)
+    wf = props.get('ChamberWorkFunction')                # None when the file does not say
     axis = 'KE' if int(props.get('EnergyScale', 0)) == 0 else 'BE'
     x = start + step * np.arange(n)
     name = os.path.splitext(os.path.basename(path))[0]
     meta = {k: props[k] for k in ('PassEnergy', 'Scans', 'DwellTime', 'LensMode', 'Instrument') if k in props}
+    if props.get('DwellTime') and props.get('Scans'):
+        meta['count_time'] = float(props['DwellTime']) * float(props['Scans'])     # Avantage stores counts / s
     return [Spectrum(name, x, y, axis, hv, wf, meta)]
+
+
+# ==========================================================================
+# Thermo Avantage Excel export (.xls / .xlsx)
+# ==========================================================================
+def _excel_sheets(path):
+    """[(sheet name, rows as lists of cell values)] of an .xls or .xlsx workbook."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == '.xlsx' or ext == '.xlsm':
+        try:
+            import openpyxl
+        except ImportError:
+            raise FormatError('reading .xlsx needs the openpyxl package:  pip install openpyxl')
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        out = [(ws.title, [['' if v is None else v for v in row] for row in ws.iter_rows(values_only=True)])
+               for ws in wb.worksheets]
+        wb.close()
+        return out
+    try:
+        import xlrd
+    except ImportError:
+        raise FormatError('reading .xls needs the xlrd package:  pip install xlrd')
+    try:
+        wb = xlrd.open_workbook(path, on_demand=True)
+    except xlrd.XLRDError as e:
+        raise FormatError(f'not an Excel workbook ({e})')
+    out = []
+    for sh in wb.sheets():
+        out.append((sh.name, [sh.row_values(r) for r in range(sh.nrows)]))
+    wb.release_resources()
+    return out
+
+
+def _seconds(text):
+    """'2 mins 55.5 secs' / '1 hr 3 mins' / '12.0 s' -> seconds (None if not understood)."""
+    t = str(text).lower()
+    total, found = 0.0, False
+    for num, unit in re.findall(r'([0-9.]+)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes|s|sec|secs|second|seconds)\b', t):
+        total += float(num) * (3600 if unit.startswith('h') else 60 if unit.startswith('m') else 1)
+        found = True
+    if not found:
+        try:
+            return float(t)
+        except ValueError:
+            return None
+    return total
+
+
+def photon_energy_hint(*texts):
+    """A photon energy written in a file or folder name, e.g. 'XPS_G2_PE700eV' or 'hv=650 eV' (None if none).
+
+    Only a hint for the user to confirm: 'PE' immediately followed by a number is read as photon energy, as in
+    the BL3.2Ua folder names; 'Pass Energy 50 eV' is not matched."""
+    for t in texts:
+        m = re.search(r'(?:h\s*nu|hv|h\u03bd|photon[ _-]?energy|(?<![A-Za-z])PE)[ _=:-]*([0-9]{2,5}(?:\.[0-9]+)?)\s*eV',
+                      str(t), re.I)
+        if m:
+            return float(m.group(1))
+    return None
+
+
+def is_avantage_excel(path):
+    return os.path.splitext(path)[1].lower() in ('.xls', '.xlsx', '.xlsm')
+
+
+def read_avantage_excel(path):
+    """Spectra exported from Thermo Avantage to Excel: one spectrum per sheet (more if a sheet has several
+    intensity columns, e.g. a depth profile).  Sheets without an energy column ('Titles', empty) are skipped.
+
+    Layout (rows counted from 0): a cell 'Kinetic Energy (E)' or 'Binding Energy (E)' in column A; the next row
+    holds the units ('eV' under the energy, 'Counts / s' over each intensity column); numbers follow until the
+    first empty energy cell.  The 'Acquisition Parameters' block beside the data gives the scans, steps, total
+    acquisition time, lens and analyser mode.
+
+    The photon energy is not part of this export: kinetic-energy spectra come back with ``hv = None`` and
+    ``meta['hv_hint']`` holding a photon energy found in the file or folder names, for the user to confirm.
+    Intensities are kept as exported (counts per second).  ``meta['count_time']`` = total acquisition time /
+    number of energy steps = dwell time x scans, in seconds, so that counts ~ intensity x count_time
+    (used for counting-statistics weighting)."""
+    sheets = _excel_sheets(path)
+    stem = os.path.splitext(os.path.basename(path))[0]
+    out = []
+    for name, rows in sheets:
+        head = None
+        for r, row in enumerate(rows[:60]):
+            c0 = str(row[0]).strip().lower() if row else ''
+            if c0.startswith('kinetic energy') or c0.startswith('binding energy'):
+                head = r
+                break
+        if head is None or head + 2 >= len(rows):
+            continue
+        axis = 'KE' if str(rows[head][0]).strip().lower().startswith('kinetic') else 'BE'
+        units = rows[head + 1]
+        cols = [c for c in range(1, len(units)) if str(units[c]).strip()]
+        data = []
+        for row in rows[head + 2:]:
+            if not row or row[0] == '' or row[0] is None:
+                break
+            try:
+                data.append([float(row[0])] + [float(row[c]) if c < len(row) and row[c] != '' else np.nan for c in cols])
+            except (TypeError, ValueError):
+                break
+        if len(data) < 5:
+            continue
+        a = np.array(data, float)
+        if not cols:                                            # no unit labels: take the first numeric column
+            raise FormatError(f'sheet {name}: no intensity column found')
+        # acquisition parameters: 'Parameter' label, value one column to the right
+        params, desc = {}, ''
+        for r, row in enumerate(rows[:head]):
+            for c, v in enumerate(row):
+                sv = str(v).strip()
+                if sv == 'Acquisition Parameters :':
+                    for rr in range(r + 2, head):
+                        if c + 1 < len(rows[rr]) and str(rows[rr][c]).strip():
+                            params[str(rows[rr][c]).strip()] = rows[rr][c + 1]
+                if sv == 'Experiment Descriptions :' and r + 2 < len(rows) and c < len(rows[r + 2]):
+                    desc = str(rows[r + 2][c]).strip()
+        src = ''
+        for row in rows[:head]:
+            for v in row:
+                if isinstance(v, str) and re.search(r'\.vgd\b', v, re.I):
+                    src = v.strip()
+        meta = {'format': 'Avantage Excel', 'sheet': name, 'unit': str(units[cols[0]]).strip()}
+        for key, nm in (('Number of Scans', 'Scans'), ('Lens Mode', 'LensMode'), ('Analyser Mode', 'AnalyserMode'),
+                        ('Energy Step Size', 'StepSize'), ('Total acquisition time', 'AcquisitionTime')):
+            if key in params:
+                meta[nm] = params[key]
+        m = re.search(r'pass energy\s*([0-9.]+)', str(params.get('Analyser Mode', '')), re.I)
+        if m:
+            meta['PassEnergy'] = float(m.group(1))
+        tt = _seconds(params.get('Total acquisition time', ''))
+        if tt and len(a) > 1 and 'count' in meta['unit'].lower() and '/' in meta['unit']:
+            meta['count_time'] = tt / len(a)
+        if desc:
+            meta['Description'] = desc
+        if src:
+            meta['VGD'] = src
+        hint = photon_energy_hint(desc, src, path)
+        if hint and axis == 'KE':
+            meta['hv_hint'] = hint
+        for k, c in enumerate(cols):
+            label = name if len(cols) == 1 else f'{name} {str(rows[head][c]).strip() or k + 1}'
+            ok = np.isfinite(a[:, k + 1])
+            out.append(Spectrum(label, a[ok, 0], a[ok, k + 1], axis, None, None, dict(meta, workbook=stem)))
+    if not out:
+        raise FormatError('no Avantage spectrum sheets found (a sheet needs a "Kinetic Energy" or '
+                          '"Binding Energy" column)')
+    return out
 
 
 # ==========================================================================
@@ -336,6 +490,8 @@ def read_generic_xy(path):
 # ==========================================================================
 def read_any(path):
     ext = os.path.splitext(path)[1].lower()
+    if is_avantage_excel(path):                                   # .xls is an OLE file too: test it first
+        return read_avantage_excel(path)
     with open(path, 'rb') as f:
         magic = f.read(8)
     if magic.startswith(b'SOFH'):

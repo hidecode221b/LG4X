@@ -211,7 +211,12 @@ def rebuild(record):
         bg = v['offset'] + v['amp'] * step
     elif kind == 'fermi':
         q, gw = record['fermi_edge']['q'], v['gw']
-        edge = lambda e: v['amp'] * 0.5 * (1 - np.tanh(q * (e - v['ef']) / (2 * v['kt'])))
+        dos = [v.get(f'd{k}', 0.0) for k in (1, 2, 3)]           # density polynomial of the occupied side
+
+        def edge(e):
+            s_ = -q * (e - v['ef'])                                # depth below the Fermi level, eV
+            d = 1 + dos[0] * s_ + dos[1] * s_ ** 2 + dos[2] * s_ ** 3
+            return v['amp'] * d * 0.5 * (1 - np.tanh(q * (e - v['ef']) / (2 * v['kt'])))
         if gw > 1e-9:
             s = gw / S2F
             t = np.linspace(-6 * s, 6 * s, 1201)

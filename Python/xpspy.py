@@ -375,15 +375,24 @@ def abbe_criterion(residual):
 # --------------------------------------------------------------------------
 # Fermi-Dirac edge
 # --------------------------------------------------------------------------
-def fermi_dirac(x, amplitude, center, kt, q=1.0):
-    """amplitude / (exp(q (x - center) / kt) + 1), written with tanh (no overflow).
+def fermi_dirac(x, amplitude, center, kt, q=1.0, dos=()):
+    """amplitude * D(s) / (exp(q (x - center) / kt) + 1), written with tanh (no overflow).
 
     q = +1: the plateau (occupied states) is on the low-x side (kinetic energy);
     q = -1: the plateau is on the high-x side (binding energy: occupied states
             at positive BE, below the Fermi level).
+
+    D(s) = 1 + dos[0] s + dos[1] s^2 + dos[2] s^3 is the density of occupied states near the edge, with
+    s = -q (x - center) the depth below the Fermi level in eV (positive on the occupied side, on either
+    axis).  dos = () gives a flat density (the plain Fermi-Dirac step).
     """
     kt = max(abs(kt), 1e-9)
-    return amplitude * 0.5 * (1.0 - np.tanh(q * (np.asarray(x, float) - center) / (2.0 * kt)))
+    x = np.asarray(x, float)
+    f = amplitude * 0.5 * (1.0 - np.tanh(q * (x - center) / (2.0 * kt)))
+    if len(dos) and any(dos):
+        s = -q * (x - center)
+        f = f * (1.0 + sum(c * s ** (k + 1) for k, c in enumerate(dos)))
+    return f
 
 
 def fermi_q(be_axis, side=1.0):
@@ -417,9 +426,9 @@ _GH_W = np.exp(-0.5 * _GH_U ** 2)
 _GH_W /= _GH_W.sum()
 
 
-def fermi_dirac_conv(x, amplitude, center, kt, q=1.0, gw=0.0):
-    """Fermi-Dirac edge convolved with a Gaussian of FWHM ``gw`` (eV), e.g. the
-    instrumental resolution.  gw <= 0 returns the plain Fermi-Dirac function.
+def fermi_dirac_conv(x, amplitude, center, kt, q=1.0, gw=0.0, dos=()):
+    """Fermi-Dirac edge (times the density polynomial ``dos``, see fermi_dirac) convolved with a Gaussian of
+    FWHM ``gw`` (eV), e.g. the instrumental resolution.  gw <= 0 returns the unbroadened function.
 
     The analytic edge is integrated against the Gaussian on nodes spaced
     sigma/100 over +-6 sigma, so the result is exact up to the range ends and
@@ -427,14 +436,14 @@ def fermi_dirac_conv(x, amplitude, center, kt, q=1.0, gw=0.0):
     """
     x = np.asarray(x, float)
     if gw is None or gw <= 1e-9:
-        return fermi_dirac(x, amplitude, center, kt, q)
+        return fermi_dirac(x, amplitude, center, kt, q, dos)
     sigma = gw / 2.3548200450309493
     t = sigma * _GH_U
     out = np.empty_like(x)
     chunk = max(1, 2_000_000 // len(t))
     for s in range(0, len(x), chunk):
         xs = x[s:s + chunk]
-        out[s:s + chunk] = fermi_dirac(xs[:, None] - t[None, :], amplitude, center, kt, q) @ _GH_W
+        out[s:s + chunk] = fermi_dirac(xs[:, None] - t[None, :], amplitude, center, kt, q, dos) @ _GH_W
     return out
 
 

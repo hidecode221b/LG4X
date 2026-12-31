@@ -40,8 +40,8 @@ result = engine.run(sp)                      # FitResult
 | 1 | `backgrounds.py` | `background.static(ctx)`: what is subtracted before the fit (Shirley, Tougaard), else zeros. |
 | 2 | `peaks.py` | `add_peaks`: one lmfit model per peak, with bounds from `limits.py`. `share_mix`, `add_links`. |
 | 3 | `backgrounds.py` | `background.compose(ctx)`: the full lmfit model, peaks plus fitted background terms. |
-| 4 | `backgrounds.py` | `add_spline`: optional baseline curve on top of any background (spline through points, B-spline, or polynomial). |
-| 5 | `fitting.py` | `run_fit`: least squares, then the recovery steps (multi-start, leaving bounds, dead parameters). |
+| 4 | `backgrounds.py` | `add_spline`: optional baseline curve on top of any background (spline through points, B-spline, or polynomial). For the Fermi edge this polynomial is the empty-side baseline; the occupied-side density polynomial (`Background.dos_degree`, parameters d1–d3) sits inside `FermiEdge`, multiplying the Fermi–Dirac step before the Gaussian convolution (`xpspy.fermi_dirac_conv(..., dos=)`). |
+| 5 | `fitting.py` | `run_fit`: least squares, then the recovery steps (multi-start, leaving bounds, dead parameters). Every `model.fit` goes through `_fit`, which reports `ctx.progress(stage, evaluations, reduced χ²)` through lmfit's `iter_cb` and raises `FitStopped` when the callback answers True; `engine.run(sp, progress=...)` sets it, the window shows it in the status bar (`FitActions._progress_cb`). |
 | 6 | `results.py` | `collect`: curves, peak values with propagated errors, statistics; fitted values written back into the spec. |
 
 Valence-band maximum and cutoff (`engine/onset.py`) bypass steps 1–6: they are two straight-line fits, not a peak model.
@@ -170,7 +170,7 @@ Build the widget in the matching `_build_…` method of `Inspector`, set its sta
 | Command | Checks | Needs |
 |---|---|---|
 | `python test_backgrounds.py` | `xpspy` algorithms against synthetic spectra | – |
-| `python test_formats.py <folder>` | file readers against example files | example files |
+| `python test_formats.py <folder>` | file readers against example files; the Avantage Excel reader on a generated .xlsx (and a real .xls when present) | example files, xlrd, openpyxl |
 | `python test_engine.py` | engine, limits, links, baseline curves, steps, onsets, assistant, independent reproduction | – |
 | `python test_app.py` | the real window through whole analyses (offscreen) | PyQt5 |
 | `python test_shapes.py` | every peak shape against lmfit and an independent formula; area, FWHM, tail side, overflow, fit recovery, reproduction | – |
@@ -187,3 +187,7 @@ Build the widget in the matching `_build_…` method of `Inspector`, set its sta
 - Survey identification (`assist.identify_survey`) is rule-based and was tuned on three real surveys; treat changes to its thresholds with care and re-run the survey checks.
 - The interface has been tested offscreen on Linux only. Fonts, high-DPI scaling and native menus on Windows and macOS have not been checked on real machines.
 - Avantage `.avg` and Kratos files are not supported (no example files were available).
+
+## Sensitivity factors
+
+`crosssection.factor(line, hv)` returns σ(hν)/σ(1486.6 eV) and a warning text; the factor is `None` when the level cannot be quantified there. `quant.quantify(..., correct=True)` multiplies the Al Kα factor of `library.Line` by it, and keeps `rsf_al`, `scale` and `warning` in each `QuantRow` for the dialog and the report. `crosssection.Geometry` (window attribute `geometry_beta`, edited in `GeometryDialog`, stored with QSettings) adds the angular factor: `crosssection.angular(line, hv, geometry)` returns β, W and a warning, and `quantify(..., geometry=)` multiplies by W. The table `lg4x/data/cross_sections.txt` (energy:σ:β) is generated from the EX3ms WebCross folder with `python tools/build_cross_sections.py <folder>`; run it again after adding levels to `elementdata.py`.

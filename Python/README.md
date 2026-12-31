@@ -1,4 +1,4 @@
-# LG4X 1.06
+# LG4X 1.12
 
 XPS curve fitting built on lmfit, with a guided interface in which the spectrum is the workspace. The table-based interface of earlier versions is still included as the classic interface.
 
@@ -22,7 +22,61 @@ python main.py                # the classic table interface
 
 ## Version numbers
 
-Versions are numbered 1.00, 1.01, 1.02, 1.03, 1.04, 1.05, 1.06, …: the guided interface started at 1.00 and each release adds 0.01. Files and fit records store this number in their `version` field; older files that say 1.2.0 or 1.3.0 are versions 1.02 and 1.03 and load unchanged.
+Versions are numbered 1.00, 1.01, 1.02, 1.03, 1.04, 1.05, 1.06, 1.07, 1.08, 1.09, 1.10, 1.11, 1.12, …: the guided interface started at 1.00 and each release adds 0.01. Files and fit records store this number in their `version` field; older files that say 1.2.0 or 1.3.0 are versions 1.02 and 1.03 and load unchanged.
+
+## New in 1.12
+
+- **Angular (β) correction of the sensitivity factors.** *Fit → Light polarisation and analyser angle…*, or *Polarisation and angle…* in the Composition window. Off by default; the setting is remembered between sessions and used by Composition and the report. Each factor is multiplied by
+
+  W = 1 + β [ P · P₂(cos θ_E) − (1 − P)/2 · P₂(cos θ_k) ],   P₂(c) = (3c² − 1)/2
+
+  | Setting | Meaning |
+  |---|---|
+  | Linear polarisation P | 100 % for a planar undulator on axis; 0 % for a laboratory source, helium lamp or circular light |
+  | Angle between polarisation and analyser θ_E | from the polarisation vector (electric field) to the analyser direction |
+  | Angle between light beam and analyser θ_k | only used for the unpolarised part |
+  | Analyser acceptance | half-angle of the lens cone; the factor is averaged over it |
+
+  P = 100 % and 0 % are EX3ms's P = 1 and −0.5. β comes from the same Yeh–Lindau tables as the cross-sections (2 for every s level).
+- **The angles are measured from the analyser, not from the sample surface.** For an analyser along the surface normal and a polarisation tilted by α from the surface plane, θ_E = 90° − α. At 54.7° there is no correction.
+- **Near θ_E = 90°** (s-polarised light, normal emission) s levels such as C 1s and O 1s send almost no electrons to the analyser in this model. What is measured then depends on the acceptance, incomplete polarisation and elastic scattering (not modelled). LG4X leaves a level out when W < 0.02 and warns when W < 0.3; check such results with a sample of known composition.
+
+## New in 1.11
+
+- **Sensitivity factors at the photon energy (as in EX3ms).** The Scofield factors hold for Al Kα. In *Composition* and in the report each one is now multiplied by the cross-section ratio of its level:
+
+  RSF(hν) = RSF(Al Kα) × σ(hν) / σ(1486.6 eV)
+
+  σ are the Yeh–Lindau subshell cross-sections (Elettra WebCrossSections, taken from the EX3ms database) for all 462 levels LG4X knows, interpolated linearly up to 1500 eV. The photon energy is the one in step 1 of each spectrum. Example at 700 eV: C 1s 1.00 → 8.17, O 1s 2.93 → 20.6, Cr 2p 11.67 → 84.2. The factors are not rescaled to C 1s = 1, because composition depends only on their ratios. The Al Kα values can be chosen instead at the top of the dialog, and a factor can still be typed by hand.
+- A level that has no cross-section at its photon energy (below or just at its threshold, or above 1500 eV) is left out with the reason. A factor within 50 eV of the threshold is marked as uncertain, and regions measured at different photon energies bring up a reminder to normalise to the photon flux.
+- Not included: analyser transmission and escape depth, for which the kinetic-energy exponent is available. (The angular distribution was added in 1.12.)
+
+## New in 1.10
+
+- **Fermi edge with two polynomials (as in EX3ms).** The edge is now fitted as
+
+  I(E) = baseline(E) + Gaussian(gw) ⊗ [ amp · (1 + d1 s + d2 s² + d3 s³) · FD(E; E_F, kT) ],   s = depth below E_F (eV)
+
+  The polynomial inside the bracket is the slope of the valence-band density of states: it multiplies the Fermi–Dirac step, so it acts only where states are occupied, and it is broadened by the resolution together with the step. The baseline is a constant or, with *Add a baseline curve → Polynomial*, a polynomial over the whole range: the slope on the empty side (higher-order light, scattered light, detector background) that continues under the edge. Step 2 shows **Occupied side**: flat / linear / quadratic / cubic, and a **Two polynomials (as in EX3ms)** link that sets both to linear in one click. The coefficients d1–d3 can be typed, held or limited under *Background settings*; the report, fit record and `reproduce_fit.py` include them. On a synthetic Au edge with a 35 %/eV density slope and a sloping background, the flat model put E_F 38 meV too high and the resolution at 0.357 eV (truth 0.300, reduced χ² 5.6); the two-polynomial model gave E_F −2 ± 1 meV, 0.302 ± 0.004 eV and χ² 1.01.
+- **Fit progress in the status bar.** While a fit runs, a progress bar and a **Stop** button (or Esc) appear at the right of the status bar, and the message shows the spectrum, the current stage (first fit, other start values, value on a limit, …), the number of model evaluations, the running reduced χ² and the time. The rest of the window is locked until the fit ends. *Fit all* and *Apply model to similar spectra* fill the bar spectrum by spectrum. Stop restores the model as it was before Fit. After the fit the status bar adds the number of evaluations, fitted values and seconds to the verdict.
+
+## New in 1.09
+
+- **Pointer readout on the plot.** The energy and intensity under the pointer are shown in a small box right beside it (e.g. "BE 286.40 eV / 2306"), instead of at the far right of the status bar. The box moves to the other side of the pointer near the right or bottom edge, so it stays inside the plot; it disappears when the pointer leaves the plot, and never changes the plot's size.
+- **Work function 4 eV by default** for kinetic-energy data whose file gives none (Avantage Excel exports, two-column KE text files): BE = hν − KE − 4 eV once the photon energy is entered. The photon-energy dialog suggests 4 eV; step 1 still lets you change it per spectrum, and a work function stored in the file (VAMAS, .vgd) is used as before. Projects saved earlier keep the work function they were saved with.
+
+## New in 1.08
+
+Fixes for doublets when new peaks follow the first peak:
+
+- **Add all partners** now adds the partner of every main line, including lines that follow the first peak (before, it added nothing once peaks were linked).
+- **Doublets whose second line is broader** (2p of the 3d metals, e.g. Cr 2p, Fe 2p: Coster–Kronig broadening of 2p1/2) used to leave each partner's width free, so it did not depend on the first peak. With the option on, each partner now gets a fitted width ratio (0.8–2.0) to its main line, shared by all partners in the fit: one 2p3/2 width (the first peak's) and one 2p1/2 width for all chemical states. The same happens to existing partners when the box is ticked, and to suggested peaks. Doublets with equal widths (e.g. Ag 3d, Au 4f) already followed the first peak through their main line and are unchanged.
+
+## New in 1.07
+
+- **Thermo Avantage Excel exports (.xls, .xlsx)**, as written by the Avantage data system at BL3.2Ua: *File → Open* or drag the workbook in. Each sheet with a "Kinetic Energy (E)" or "Binding Energy (E)" column becomes one spectrum, named after the sheet (e.g. wide, C1s, Cr2p, O1s); sheets such as "Titles" are skipped. Pass energy, scans, lens mode and the original .VGD path are kept with the spectrum. Reading .xls needs `xlrd`, .xlsx needs `openpyxl` (both in requirements.txt).
+- **Photon energy asked once.** The export does not contain the photon energy, so after opening kinetic-energy spectra without one, LG4X asks for a single photon energy and work function for all of them and shows them in binding energy straight away. It suggests a value written in the folder or file name (BL3.2Ua folders such as `XPS_G2_PE700eV`) or else the last value entered; check it against the logbook. Both stay editable in step 1 of each spectrum.
+- **Counting-statistics weighting for count rates.** Avantage writes counts per second. The counting time per point (dwell × scans = total acquisition time / number of steps, e.g. 0.5 s for 5 scans of 0.1 s) is read from the sheet, and the fit weights each point by σ = √(y t)/t, so reduced χ² and the verdict mean the same as for raw counts. The intensities are shown as exported. Avantage .vgd files get the same weighting from their DwellTime and Scans. The report and fit record give the counting time used.
 
 ## New in 1.06
 
@@ -97,6 +151,7 @@ Versions are numbered 1.00, 1.01, 1.02, 1.03, 1.04, 1.05, 1.06, …: the guided 
 | `lg4x/engine/` | GUI-free fitting engine, one module per step of a fit (lmfit + `xpspy`) |
 | `lg4x/library.py` | Core-level lines, sensitivity factors, splittings, typical chemical states |
 | `lg4x/assist.py` | Peak suggestion, background recommendation, verdicts, next-peak test, survey identification |
+| `lg4x/crosssection.py`, `lg4x/data/cross_sections.txt` | Sensitivity factors at the photon energy; Yeh–Lindau cross-section table |
 | `lg4x/quant.py`, `lg4x/report.py`, `lg4x/project.py` | Composition, reports and CSV, file import, projects, presets and examples |
 | `lg4x/record.py` | The complete record of a fit and the formulas, for reproduction elsewhere |
 | `reproduce_fit.py` | Standalone check: rebuilds fits from a record with numpy and scipy only |
@@ -125,7 +180,7 @@ All run without a display:
 | Command | Checks |
 |---|---|
 | `python test_backgrounds.py` | Background and edge algorithms against synthetic spectra |
-| `python test_formats.py <folder>` | File readers against example files |
+| `python test_formats.py <folder>` | File readers against example files, including Avantage Excel exports |
 | `python test_engine.py` | Engine and assistant against known answers: limits, links, baseline curves, steps, onsets, kinetic energy, survey; independent reproduction of eleven model types |
 | `python test_app.py` | The real window, driven through whole analyses |
 | `python test_shapes.py` | Every peak shape against lmfit's own model and an independent formula; area, FWHM, tail side, fit recovery |
