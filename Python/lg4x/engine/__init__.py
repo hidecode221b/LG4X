@@ -19,11 +19,12 @@ To add a background, write a class in ``backgrounds`` (see its docstring) and ad
 description to ``lg4x.model.BACKGROUNDS``.  ARCHITECTURE.md has the full guide.
 """
 from .context import FitError
+from .fitting import FitStopped
 from .pipeline import run
 from .shapes import (KB, S2F, WIDTH_FACTOR, area_for_height, area_per_amplitude, looks_like_counts, peak_model,
                      unit_curve)
 
 _area_per_amplitude = area_per_amplitude          # name used by older code
 
-__all__ = ['run', 'FitError', 'KB', 'S2F', 'WIDTH_FACTOR', 'area_for_height', 'area_per_amplitude',
+__all__ = ['run', 'FitError', 'FitStopped', 'KB', 'S2F', 'WIDTH_FACTOR', 'area_for_height', 'area_per_amplitude',
            'looks_like_counts', 'peak_model', 'unit_curve']

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 import numpy as np
 from lmfit import Parameters
@@ -41,6 +41,7 @@ class FitContext:
     state: dict = field(default_factory=dict)             # arrays that model closures read (e.g. Tougaard basis)
     groups: list = field(default_factory=list)            # (composite model, peak indices) of peak-generated backgrounds
     baseline_names: List[str] = field(default_factory=list)   # parameters a fitted spline makes redundant
+    progress: Optional[Callable] = None   # progress(stage, evaluations, reduced chi2) -> True to stop the fit
 
     # ------------------------------------------------------------------ construction
     @staticmethod

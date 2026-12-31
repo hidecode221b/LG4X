@@ -118,8 +118,27 @@ def add_links(ctx: FitContext):
                 pars[pre + 'gamma'].set(expr=f'{pre}wratio * {ref}gamma')
             if pk.shape == 'emg' and peaks[j].shape == 'emg':
                 pars[pre + 'tau'].set(expr=f'{pre}wratio * {ref}tau')
+    if ctx.spec.options.link_first:
+        _share_partner_width_ratio(ctx, index, dropped)
     if dropped:
         ctx.stats['links_dropped'] = dropped
+
+
+def _share_partner_width_ratio(ctx, index, dropped):
+    """With 'new peaks follow the first peak': doublet partners whose width ratio is fitted (2p of the 3d
+    metals) all use the ratio of the first such partner, so there is one 2p1/2 width per fit, tied to the first
+    peak like every other width."""
+    pars, first = ctx.pars, None
+    for i, pk in enumerate(ctx.spec.peaks):
+        if pk.link_to is None or pk.link_area is None or pk.link_width is None or pk.name(i) in dropped:
+            continue
+        name = prefix(i) + 'wratio'
+        if name not in pars or not pars[name].vary or pars[name].expr:
+            continue
+        if first is None:
+            first = name
+        else:
+            pars[name].set(expr=first)
 
 
 def write_back(ctx: FitContext, params):

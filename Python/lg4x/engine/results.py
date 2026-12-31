@@ -13,7 +13,7 @@ from .fitting import at_bound
 from .shapes import KB
 
 BG_PARAM_NAMES = ('offset', 'k', 's', 'Tw', 'sd', 'B', 'y_a', 'y_b', 'amp', 'ef', 'kt', 'gw', 'pos', 'wid',
-                  'c0', 'c1', 'c2', 'c3')
+                  'c0', 'c1', 'c2', 'c3', 'd1', 'd2', 'd3')
 
 
 def collect(ctx: FitContext, out, bg_static, weights) -> FitResult:

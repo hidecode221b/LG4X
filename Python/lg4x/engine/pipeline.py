@@ -9,12 +9,15 @@ from .context import FitContext, FitError
 from .shapes import looks_like_counts
 
 
-def run(spectrum: Spectrum, spec: FitSpec = None, fit: bool = True) -> FitResult:
+def run(spectrum: Spectrum, spec: FitSpec = None, fit: bool = True, progress=None) -> FitResult:
     """Fit ``spec`` (default: ``spectrum.spec``) to the spectrum.
 
     ``fit=False`` returns a preview: the model at its start values, without errors.
+    ``progress(stage, evaluations, reduced_chi2)`` is called during the fit (every model evaluation); if it
+    returns True the fit stops and ``FitStopped`` is raised.
     Raises ``FitError`` with a message for the user when the model cannot be fitted as it stands."""
     ctx = FitContext.create(spectrum, spec or spectrum.spec, fit)
+    ctx.progress = progress
     kind = ctx.spec.background.kind
     if kind in ONSET_KINDS:
         return onset.run(ctx)                       # two-line crossing: no peaks, no least-squares model
@@ -38,9 +41,28 @@ def run(spectrum: Spectrum, spec: FitSpec = None, fit: bool = True) -> FitResult
 
 
 def _weights(ctx: FitContext):
-    """1/sqrt(counts) for raw counts (option 'auto' decides from the data), else None."""
+    """1 / (standard deviation) of each point from counting statistics, or None (no weighting).
+
+    Raw counts: sigma = sqrt(y).  Count rates (e.g. Avantage 'Counts / s') with a known counting time per point
+    t = dwell x scans (``spectrum.meta['count_time']``): counts = y t, so sigma = sqrt(y t) / t.
+    Option 'auto' weights when the data are raw counts or the counting time is known."""
     choice = ctx.spec.options.weighting
+    t = _count_time(ctx.spectrum)
     if choice == 'auto':
-        choice = 'poisson' if looks_like_counts(ctx.y) else 'none'
+        choice = 'poisson' if (t or looks_like_counts(ctx.y)) else 'none'
     ctx.stats['weighting'] = choice
-    return 1.0 / np.sqrt(np.clip(ctx.y, 1.0, None)) if choice == 'poisson' else None
+    if choice != 'poisson':
+        return None
+    if t:
+        ctx.stats['count_time'] = t
+        return t / np.sqrt(np.clip(ctx.y * t, 1.0, None))
+    return 1.0 / np.sqrt(np.clip(ctx.y, 1.0, None))
+
+
+def _count_time(spectrum):
+    """Counting time per point in seconds (dwell x scans) when the intensities are count rates, else None."""
+    try:
+        t = float(spectrum.meta.get('count_time') or 0)
+    except (TypeError, ValueError):
+        return None
+    return t if t > 0 else None

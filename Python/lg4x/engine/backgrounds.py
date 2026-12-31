@@ -223,8 +223,36 @@ class NarrowShirley(_PeakGenerated):
 # --------------------------------------------------------------------------
 # edges and steps
 # --------------------------------------------------------------------------
+def _fermi_factory(q, order):
+    """lmfit model function of the Fermi edge with a density polynomial of the given order (0-3).
+
+    Separate signatures per order, so lmfit only creates the parameters that are used."""
+    if order == 0:
+        def fermi(x, amp=1.0, ef=0.0, kt=0.02585, gw=0.0):
+            return xp.fermi_dirac_conv(x, amp, ef, kt, q, gw)
+    elif order == 1:
+        def fermi(x, amp=1.0, ef=0.0, kt=0.02585, gw=0.0, d1=0.0):
+            return xp.fermi_dirac_conv(x, amp, ef, kt, q, gw, (d1,))
+    elif order == 2:
+        def fermi(x, amp=1.0, ef=0.0, kt=0.02585, gw=0.0, d1=0.0, d2=0.0):
+            return xp.fermi_dirac_conv(x, amp, ef, kt, q, gw, (d1, d2))
+    else:
+        def fermi(x, amp=1.0, ef=0.0, kt=0.02585, gw=0.0, d1=0.0, d2=0.0, d3=0.0):
+            return xp.fermi_dirac_conv(x, amp, ef, kt, q, gw, (d1, d2, d3))
+    return fermi
+
+
 class FermiEdge(BackgroundModel):
-    """Fermi-Dirac step convolved with a Gaussian (resolution), on a constant baseline.
+    """Fermi edge: two polynomials, as in EX3ms.
+
+        I(E) = G(gw) * [ amp (1 + d1 s + d2 s^2 + d3 s^3) FD(E; ef, kT) ]  +  baseline(E)
+
+    G(gw): Gaussian of FWHM gw (resolution), applied by numerical convolution to the whole bracket.
+    FD: Fermi-Dirac occupation; s = depth below the Fermi level in eV (positive on the occupied side).
+    The bracket's polynomial (``Background.dos_degree``, 0-3) is the slope of the valence-band density of
+    states; it only acts where states are occupied.  The baseline is the constant ``offset`` or, with
+    "Add a baseline curve -> Polynomial", a polynomial over the whole range: the slope on the empty side
+    (higher-order light, scattered light, detector background) that continues under the occupied side.
 
     kT is held at the sample temperature by default, so the Gaussian width gw gives the resolution."""
     key = 'fermi'
@@ -236,8 +264,8 @@ class FermiEdge(BackgroundModel):
         gw_user = bg.params.get('gw')
         use_gw = gw_user is None or gw_user.vary or (gw_user.value or 0) > 0
 
-        def fermi(x, amp=1.0, ef=0.0, kt=0.02585, gw=0.0):
-            return xp.fermi_dirac_conv(x, amp, ef, kt, q, gw)
+        order = bg.dos_order()
+        fermi = _fermi_factory(q, order)
         ctx.bg_param('amp', amp0, lo=0.0)
         ctx.bg_param('ef', ef0)
         ctx.bg_param('kt', 0.02585, lo=1e-4, default_vary=False)
@@ -246,8 +274,12 @@ class FermiEdge(BackgroundModel):
             ctx.pars.add('gw', value=start, vary=bool(ctx.fit and (gw_user is None or gw_user.vary)), min=0.0)
         else:
             ctx.pars.add('gw', value=0.0, vary=False, min=0.0)
-        for name in ('amp', 'ef', 'kt', 'gw'):
+        dos = [f'd{k}' for k in range(1, order + 1)]
+        for name in dos:
+            ctx.bg_param(name, 0.0, lo=-50.0, hi=50.0)
+        for name in ('amp', 'ef', 'kt', 'gw', *dos):
             ctx.alias('bgf_' + name, name)
+        ctx.stats['dos_degree'] = order
         model = Model(fermi, prefix='bgf_') + _offset(ctx, min(ctx.y_loss, ctx.y_noloss))
         return _plus(_sum(ctx.peak_models), model)
 
