@@ -11,9 +11,10 @@ import numpy as np
 import xps_formats as xf
 import xpspy as xp
 from . import __version__, assist, engine, library
-from .model import Background, FitSpec, P, Peak, Spectrum
+from .model import DEFAULT_WF, Background, FitSpec, P, Peak, Spectrum
 
-IMPORT_FILTER = ('Spectra (*.vms *.VMS *.npl *.spe *.SPE *.xy *.XY *.vgd *.VGD *.csv *.CSV *.txt *.TXT *.dat);;'
+IMPORT_FILTER = ('Spectra (*.vms *.VMS *.npl *.spe *.SPE *.xy *.XY *.vgd *.VGD *.xls *.XLS *.xlsx *.XLSX '
+                 '*.csv *.CSV *.txt *.TXT *.dat);;'
                  'LG4X project (*.lg4x);;All files (*)')
 
 
@@ -112,8 +113,10 @@ def load_file(path):
             for s in xf.read_any(path):
                 x, axis = s.binding_energy()
                 sps.append(Spectrum(s.name, x, s.y, axis=axis, hv=s.hv,
+                                    wf=DEFAULT_WF if (axis == 'KE' and s.wf is None) else float(s.wf or 0.0),
                                     unit=str(s.meta.get('unit', '')).replace('energy ', ''),
-                                    meta={k: str(v) for k, v in s.meta.items()}))
+                                    meta={k: (v if isinstance(v, (int, float)) else str(v))
+                                          for k, v in s.meta.items()}))
     except (xf.FormatError, ImportError_) as e:
         raise ImportError_(f'{os.path.basename(path)}: {e}')
     except Exception as e:
@@ -188,7 +191,7 @@ def _more_examples(rng):
     x = np.round(np.linspace(296, 280, 321), 3)
     comps = [('C–C / C–H', 284.8, 7200, 1.10), ('C–O', 286.4, 2400, 1.20), ('O–C=O', 288.8, 2400, 1.00)]
     F = sum(_gauss(x, c, a, f) for _, c, a, f in comps)
-    out.append(Spectrum('Example: C 1s in kinetic energy (hν 650 eV)', 650.0 - x,
+    out.append(Spectrum('Example: C 1s in kinetic energy (hν 650 eV)', 650.0 - DEFAULT_WF - x,     # KE = hν − φ − BE
                         rng.poisson(_with_shirley(x, F, 220, 0.045)).astype(float), axis='KE', unit='counts',
                         meta={'demo': True, 'truth': comps, 'hv': 650.0}))
     # survey of a charged TiO2-like sample: C, O, Ti with Auger groups, everything shifted by +3.5 eV
@@ -322,10 +325,6 @@ def import_classic_preset(path):
         notes.append('The preset used a step or cutoff background that the new interface does not offer; '
                      'a straight line was chosen instead.')
 
-    if spec.background.kind in ('active_shirley', 'narrow_shirley'):
-        # same default as the classic interface, which ticks this option
-        spec.background.extrinsic = bool(opts.get('extrinsic', True))
-
     def num(v):
         try:
             return float(v)
@@ -377,9 +376,6 @@ def import_classic_preset(path):
             pk.fwhm.min = num(cell(15, i)) * c
         if held(16, i) and num(cell(16, i)) is not None:
             pk.fwhm.max = num(cell(16, i)) * c
-        for p in (pk.center, pk.fwhm):                # limits only act when the value is marked as local
-            if p.min is not None or p.max is not None:
-                p.local = True
         if len(rows) > 29 and 2 * i < len(rows[29]) and rows[29][2 * i] == 0:
             pk.role = 'feature'
         peaks.append(pk)

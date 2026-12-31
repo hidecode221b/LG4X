@@ -231,7 +231,11 @@ BG_VARIABLES = {
     'C': ('Tougaard C', 'eV²'), 'Cp': ('Tougaard C′', ''), 'D': ('Tougaard D', 'eV²'),
     'c0': ('Polynomial coefficient 0', ''), 'c1': ('Polynomial coefficient 1', ''),
     'c2': ('Polynomial coefficient 2', ''), 'c3': ('Polynomial coefficient 3', ''),
+    'd1': ('Occupied-side slope d1', '1/eV'), 'd2': ('Occupied-side curvature d2', '1/eV²'),
+    'd3': ('Occupied-side cubic term d3', '1/eV³'),
 }
+# Fermi edge: degree of the density-of-states polynomial that multiplies the Fermi-Dirac step
+DOS_DEGREES = {0: 'Flat (Fermi–Dirac step only)', 1: 'Linear', 2: 'Quadratic', 3: 'Cubic'}
 # which of them each background uses, in the order they are shown (the Tougaard ones only when the
 # background is Tougaard or has its Tougaard part switched on)
 BG_KIND_VARIABLES = {
@@ -285,6 +289,7 @@ class Background:
     nodes: List[SplineNode] = field(default_factory=list)
     spline_kind: str = 'natural'            # key of CURVES
     spline_degree: int = 3                  # B-spline and polynomial: 1, 2 or 3
+    dos_degree: int = 0                     # Fermi edge: polynomial (0-3) of the occupied side, times the FD step
 
     def use_extrinsic(self):
         if self.extrinsic is not None:
@@ -297,6 +302,9 @@ class Background:
             return False
         return self.spline_kind == 'poly' or len(self.nodes) >= 2
 
+    def dos_order(self):
+        return int(min(max(int(self.dos_degree or 0), 0), 3))
+
     def use_extrinsic_kind(self):
         return self.kind in ('active_shirley', 'narrow_shirley') and self.use_extrinsic()
 
@@ -308,6 +316,8 @@ class Background:
         """Engine names of the variables this background has, in display order."""
         tougaard = self.kind == 'tougaard' or self.use_extrinsic_kind()
         names = [n for n in BG_KIND_VARIABLES.get(self.kind, ()) if tougaard or n not in TOUGAARD_VARIABLES]
+        if self.kind == 'fermi':
+            names += [f'd{k}' for k in range(1, self.dos_order() + 1)]
         if self.use_spline() and self.spline_kind == 'poly':
             names += [f'c{j}' for j in range(min(max(int(self.spline_degree), 1), 3) + 1)]
         return names
@@ -373,9 +383,30 @@ class FitSpec:
         pk.link_area = None
         return True
 
+    @staticmethod
+    def is_partner(pk):
+        """A doublet partner: linked to its main line with an area ratio."""
+        return pk.link_to is not None and pk.link_area is not None
+
+    @staticmethod
+    def partner_width(fixed_ratio, link_first):
+        """Width link of a new doublet partner.  ``fixed_ratio``: the line keeps one width for both components
+        (ratio 1, exact).  Otherwise (2p of the 3d metals, broader 2p1/2) the width is free when peaks are
+        independent; when new peaks follow the first peak it becomes a fitted ratio 0.8-2.0 to the main line,
+        shared by all partners in the fit, so every width still depends on the first peak."""
+        if fixed_ratio:
+            return P(1.0)
+        return P(1.0, min=0.8, max=2.0) if link_first else None
+
     def link_all_to_first(self):
-        """Link every free peak to the first peak (used when the option is switched on)."""
-        return sum(self.follow_first(p) for p in list(self.peaks))
+        """Link every free peak to the first peak (used when the option is switched on); doublet partners
+        without a width link get the shared, fitted width ratio to their main line."""
+        n = sum(self.follow_first(p) for p in list(self.peaks))
+        for p in self.peaks:
+            if self.is_partner(p) and p.link_width is None:
+                p.link_width = self.partner_width(False, True)
+                n += 1
+        return n
 
     def unlink_from_first(self):
         """Remove the links that ``follow_first`` makes (doublet partners and other links stay)."""
@@ -476,6 +507,9 @@ class FitResult:
 AXES = {'BE': 'Binding energy', 'KE': 'Kinetic energy', 'PE': 'Photon energy'}
 
 
+DEFAULT_WF = 4.0        # eV: analyser work function assumed for kinetic-energy data whose file gives none
+
+
 @dataclass
 class Spectrum:
     """A measured spectrum.
@@ -483,7 +517,8 @@ class Spectrum:
     ``x`` is always the measured axis, of type ``axis`` ('BE', 'KE' or 'PE').  Kinetic-energy data are
     shown and fitted in binding energy as soon as the photon energy ``hv`` is known:
 
-        BE = hv - KE - wf          (wf: analyser work function, often already included; default 0)
+        BE = hv - KE - wf          (wf: analyser work function; default DEFAULT_WF = 4 eV, 0 when the file
+                                    says the kinetic energies already include it)
 
     ``xc()`` returns the displayed, corrected axis; all fitting uses it."""
     name: str
@@ -497,7 +532,7 @@ class Spectrum:
     spec: FitSpec = field(default_factory=FitSpec)
     result: Optional[FitResult] = None
     uid: str = field(default_factory=new_uid)
-    wf: float = 0.0
+    wf: float = 4.0                     # = DEFAULT_WF; only used for kinetic-energy data
 
     def shown_axis(self):
         """Axis type of the displayed scale: KE data with a photon energy are shown as BE."""

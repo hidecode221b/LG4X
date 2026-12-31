@@ -1,7 +1,8 @@
 """What LG4X knows about core levels.
 
   * lines and sensitivity factors: from elementdata.py (X-ray Data Booklet binding energies,
-    Scofield cross-sections for Al K-alpha relative to C 1s = 1)
+    Scofield cross-sections for Al K-alpha relative to C 1s = 1; crosssection.py rescales them to other
+    photon energies)
   * spin-orbit splittings and typical chemical-state binding energies: commonly quoted handbook
     values, compiled for convenience.  They are STARTING POINTS for a fit, typically good to a
     few tenths of an eV, and depend on charge referencing; they are not assignments.  Check a

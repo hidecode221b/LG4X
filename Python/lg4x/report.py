@@ -15,6 +15,10 @@ from matplotlib.figure import Figure
 from . import __version__, assist, plotting, record
 from .engine import limits
 from .model import BACKGROUNDS, ONSET_KINDS, SHAPES
+from .quant import MIXED_NOTE, mixed_energies
+
+
+DOS_WORD = {1: 'linear polynomial', 2: 'quadratic polynomial', 3: 'cubic polynomial'}
 
 
 def pm(value, err, unit='', maxdig=3):
@@ -71,6 +75,17 @@ def describe_fit(sp):
                 f'{w["base"][1]:.2f} eV): {pm(st["onset"], st["onset_err"], "eV")}.')
     if spec.background.kind == 'fermi' and not spec.peaks:
         st = r.stats
+        deg = spec.background.dos_order()
+        poly = r.stats.get('curve') == 'poly'
+        if deg or poly:
+            txt += (f'a Fermi–Dirac step multiplied by a {DOS_WORD[deg]} for the density of occupied states'
+                    if deg else 'a Fermi–Dirac step')
+            txt += (f', on a polynomial baseline of degree {r.stats.get("curve_degree")} for the empty side'
+                    if poly else ', on a constant baseline')
+            txt += ', all convolved with a Gaussian (two-polynomial model, as in EX3ms); '
+            return (txt + f'the thermal width was {"fitted" if r.params["kt"][2] else "held"} at kT = {st["kt"]:.4f} eV '
+                    f'({st["temperature"]:.0f} K) and the Gaussian width (FWHM {st["gw"]:.3f} eV) gives the energy '
+                    'resolution.')
         return (txt + f'a Fermi–Dirac step convolved with a Gaussian, with the thermal width '
                 f'{"fitted" if r.params["kt"][2] else "held"} at kT = {st["kt"]:.4f} eV ({st["temperature"]:.0f} K); '
                 f'the Gaussian width (FWHM {st["gw"]:.3f} eV) gives the energy resolution.')
@@ -147,11 +162,21 @@ def methods_text(spectra, quant_rows=None, exponent=0.0):
                   else '; for backgrounds subtracted before fitting they do not include the background uncertainty')
                + '.')
     if quant_rows:
+        scaled = any(q.scale != 1.0 for q in quant_rows)
+        geometry = next((q.geometry for q in quant_rows if q.geometry), '')
         out.append('Atomic percentages were calculated from the summed peak areas divided by Scofield relative '
                    'sensitivity factors (Al Kα, C 1s = 1)'
+                   + (', rescaled to the photon energy of each region with the ratio σ(hν)/σ(1486.6 eV) of the '
+                      'Yeh–Lindau subshell photoionization cross-sections (At. Data Nucl. Data Tables 32, 1, 1985)'
+                      if scaled else '')
+                   + (', multiplied by the photoelectron angular distribution 1 + β P₂(cos θ) with Yeh–Lindau asymmetry '
+                      f'parameters ({geometry})' if geometry else
+                      ', without correction for the photoelectron angular distribution' if scaled else '')
                    + (f', with a kinetic-energy correction KE^{exponent:g}' if exponent else
                       ', without correction for analyser transmission or electron escape depth')
                    + '; their uncertainties reflect the fit only.')
+        if mixed_energies(quant_rows):
+            out.append(MIXED_NOTE)
     return ' '.join(out)
 
 
@@ -235,7 +260,9 @@ def _record_html(sp):
                                                           f'step {f["energy_step"]:.4g} eV'),
              ('Background', f['background_name'] + (' + Tougaard part' if f['tougaard_part'] else '')),
              ('End points', f'mean of {f["end_average_points"]} points at each end of the range; loss side: {f["loss_side"]}'),
-             ('Weighting', 'counting statistics, 1/√max(y, 1)' if f['weighting'] == 'poisson' else 'none'),
+             ('Weighting', ('counting statistics, 1/√max(y, 1)' if not f.get('count_time_s') else
+                            f'counting statistics from count rates, t/√max(y t, 1) with t = {f["count_time_s"]:.4g} s per '
+                            'point (dwell × scans)') if f['weighting'] == 'poisson' else 'none'),
              ('Method', f'{f["method"]} (lmfit {rec["lmfit"]})')]
     if 'baseline_curve' in rec:
         c = rec['baseline_curve']
@@ -283,12 +310,15 @@ def html_report(spectra, path, quant_rows=None, exponent=0.0, title='XPS fit rep
              f'{datetime.datetime.now().strftime("%d %B %Y, %H:%M")} · {len(fitted)} fitted region'
              f'{"s" if len(fitted) != 1 else ""}</p>']
     if quant_rows:
-        parts.append('<h2>Composition</h2><table><tr><th>Region</th><th>Line</th><th class="n">Peak area</th>'
-                     '<th class="n">Sensitivity factor</th><th class="n">Atomic %</th><th>Counted</th></tr>')
+        parts.append('<h2>Composition</h2><table><tr><th>Region</th><th>Line</th><th class="n">hν (eV)</th><th class="n">Peak area</th>'
+                     '<th class="n">Al Kα factor</th><th class="n">Factor used</th><th class="n">Atomic %</th><th>Counted</th></tr>')
         for q in quant_rows:
-            parts.append(f'<tr><td>{e(q.spectrum)}</td><td>{e(q.line)}</td><td class="n">{pm(q.area, q.area_err)}</td>'
-                         f'<td class="n">{q.rsf:.3g}</td><td class="n"><b>{pm(q.percent, q.percent_err, maxdig=2)}</b></td>'
-                         f'<td>{e(q.note)}</td></tr>')
+            parts.append(f'<tr><td>{e(q.spectrum)}</td><td>{e(q.line)}</td><td class="n">{f"{q.hv:g}" if q.hv else "–"}</td>'
+                         f'<td class="n">{pm(q.area, q.area_err)}</td><td class="n">{q.rsf_al:.3g}</td>'
+                         f'<td class="n">{f"{q.rsf:.3g}" if q.rsf > 0 else "–"}</td><td class="n"><b>'
+                         f'{pm(q.percent, q.percent_err, maxdig=2) if q.rsf > 0 else "not counted"}</b></td>'
+                         f'<td>{e("; ".join(t for t in (q.note, "own factor" if q.own else "", f"β = {q.beta:.2f}, angular factor {q.angular:.2f}" if q.beta is not None and q.angular else "",
+                                                 q.warning) if t))}</td></tr>')
         parts.append('</table><p class="meta">Uncertainties come from the fit only; sensitivity factors typically add '
                      '10–20 %.</p>')
     for sp in fitted:

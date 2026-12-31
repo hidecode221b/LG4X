@@ -103,7 +103,7 @@ def fit_record(sp, data=True):
                 'energy_step': st.get('dx'), 'background': bg.kind, 'background_name': BACKGROUNDS[bg.kind][0],
                 'tougaard_part': bool(st.get('extrinsic')), 'end_average_points': int(bg.avg),
                 'loss_side': 'high binding energy' if sp.is_be() else 'low energy',
-                'weighting': st.get('weighting'), 'method': st.get('method'),
+                'weighting': st.get('weighting'), 'count_time_s': st.get('count_time'), 'method': st.get('method'),
                 'shared_gl_mix': bool(st.get('shared_mix')), 'recovery_steps': st.get('steps', []),
                 'held_on_limit': st.get('fixed_at_bound', []), 'held_baseline': st.get('baseline_held', [])},
         'variables': variable_rows(sp) if bg.kind not in ONSET_KINDS else [],
@@ -139,6 +139,7 @@ def fit_record(sp, data=True):
     if bg.kind == 'fermi':
         record['fermi_edge'] = {k: st.get(k) for k in ('ef', 'ef_err', 'kt', 'temperature', 'gw', 'gw_err', 'edge_1090',
                                                         'edge_dfwhm')}
+        record['fermi_edge']['dos_degree'] = bg.dos_order()
         record['fermi_edge']['q'] = -1.0 if (sp.is_be() and bg.side > 0) or (not sp.is_be() and bg.side < 0) else 1.0
     return _clean(record)
 
@@ -198,9 +199,12 @@ _BG_TEXT = {
     'linear': 'BG(E) = y_a + (y_b − y_a) · (E − E_a) / (E_b − E_a), where E_a and E_b are the first and last energy of the '
               'fit range in the order of the data file.',
     'none': 'BG(E) = offset.',
-    'fermi': 'I(E) = offset + [amp / (exp(q (E − ef) / kt) + 1)] ⊗ Gaussian of FWHM gw, with q = −1 when the occupied '
-             'states are on the high-energy side of the axis (binding energy) and +1 otherwise. gw = 0 means no '
-             'convolution.',
+    'fermi': 'I(E) = baseline(E) + [amp · (1 + d1 s + d2 s² + d3 s³) / (exp(q (E − ef) / kt) + 1)] ⊗ Gaussian of FWHM gw, '
+             'with q = −1 when the occupied states are on the high-energy side of the axis (binding energy) and +1 '
+             'otherwise, and s = −q (E − ef) the depth below the Fermi level in eV. The polynomial in the bracket '
+             '(degree fermi_edge.dos_degree, missing d = 0) is the slope of the occupied density of states; baseline(E) '
+             'is offset, or the added polynomial baseline curve (the slope on the empty side, which continues under '
+             'the edge). gw = 0 means no convolution.',
     'arctan': 'BG(E) = offset + amp · (1/2 + arctan(t) / π),   t = side · (E − pos) / wid,   side = +1 rising towards higher '
               'energy.',
     'erf': 'BG(E) = offset + amp · (1 + erf(t)) / 2,   t = side · (E − pos) / wid,   side = +1 rising towards higher energy.',
@@ -228,7 +232,9 @@ _GENERAL = [
               'The expression column of the variable table gives the exact relation that was used.'),
     ('Limits', 'A fitted variable stays between its lower and upper limit. "Held on limit" lists variables that reached a '
                'limit and were then held there while the others were refitted.'),
-    ('Weights and errors', 'With counting-statistics weighting, χ² = Σ ((y − fit) / √max(y, 1))²; without, χ² = Σ (y − fit)². '
+    ('Weights and errors', 'With counting-statistics weighting, χ² = Σ ((y − fit) / √max(y, 1))²; for count rates with a '
+                           'counting time t per point (count_time_s = dwell × scans), χ² = Σ ((y − fit) t / √max(y t, 1))²; '
+                           'without weighting, χ² = Σ (y − fit)². '
                            'Errors are one standard deviation from the covariance matrix (scaled by reduced χ², as lmfit '
                            'does). Errors of FWHM, height, area and share are propagated as √diag(J C Jᵀ).'),
 ]
