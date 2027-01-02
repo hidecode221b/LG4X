@@ -5,6 +5,8 @@
 # peak-width constraints (reference peak or free formula), uncertainty
 # analysis (value +/- 1 sigma for centre, FWHM, height, area, area %),
 # confidence band, residual statistics, cross-platform fixes.
+# Revision 0.10 (2027): table and preset values keep their digits, held values keep
+# the typed text, short presets leave no links, limits or empty hn/wf behind.
 
 import ast
 import math
@@ -113,8 +115,8 @@ class PrettyWidget(QtWidgets.QMainWindow):
     # UI construction
     # ======================================================================
     def initUI(self):
-        self.version = 'LG4X: lmfit gui for xps curve fitting ver. 0.09'
-        self.floating = '.2f'
+        self.version = 'LG4X: lmfit gui for xps curve fitting ver. 0.10'
+        self.floating = '.6g'          # significant digits, so small values and ratios are not cut
 
         window_scale = 1
         self.fitpColWidth = 55
@@ -220,6 +222,7 @@ class PrettyWidget(QtWidgets.QMainWindow):
         self.fitp0 = QtWidgets.QTableWidget(len(list_bg_row), 10)
         self.fitp0.setHorizontalHeaderLabels(['', 'bg_c0', '', 'bg_c1', '', 'bg_c2', '', 'bg_c3', '', 'bg_c4'])
         self.fitp0.setVerticalHeaderLabels(list_bg_row)
+        self.fitp0.setWordWrap(False)
         tips = {R_SHIRLEY: 'cv: convergence (relative to step), it: max iterations (also outer iterations of\n'
                            'peak-independent/slope Shirley), avg: points averaged at each end point',
                 R_TOUGAARD: "K(T) = B·T / ((C + C'·T²)² + D·T²).  Universal: C=1643, C'=1, D=0.\n"
@@ -283,6 +286,7 @@ class PrettyWidget(QtWidgets.QMainWindow):
         self.fitp1 = QtWidgets.QTableWidget(len(list_row), 2)
         self.fitp1.setHorizontalHeaderLabels(['', 'peak_1'])
         self.fitp1.setVerticalHeaderLabels(list_row)
+        self.fitp1.setWordWrap(False)
         self.fitp1.verticalHeaderItem(P_WIDREF).setToolTip(
             'Reference peak for the width: FWHM(this) = wid_ratio × FWHM(ref).\n'
             'Same model: sigma (and Lorentzian gamma of Voigt) scaled by the ratio.\n'
@@ -475,6 +479,14 @@ class PrettyWidget(QtWidgets.QMainWindow):
             item.setToolTip(tip)
         table.setItem(row, col, item)
 
+    def _write_back(self, table, row, col, par, fmt=None):
+        """Fitted value into the table, error in the tooltip. A cell that already holds
+        this value (held parameters) keeps the text the user typed."""
+        old = self._num(table, row, col)
+        if not par.vary and old is not None and abs(old - par.value) <= 1e-9 * max(abs(par.value), 1e-9):
+            return
+        self._set(table, row, col, par.value, fmt=fmt, tip=f'± {par.stderr:.3g}' if par.stderr else None)
+
     def _combo_index(self, row, col):
         w = self.fitp1.cellWidget(row, col)
         return w.currentIndex() if w is not None else 0
@@ -626,6 +638,8 @@ class PrettyWidget(QtWidgets.QMainWindow):
             for row in range(min(len(list_pre_bg), self.fitp0.rowCount())):
                 for col in range(min(len(list_pre_bg[row]), self.fitp0.columnCount())):
                     val = list_pre_bg[row][col]
+                    if row == R_RANGE and not self._bg_is_checkbox(row, col) and str(val) == '':
+                        continue           # old presets leave hn, wf and the range empty: keep the present ones
                     if self._bg_is_checkbox(row, col):
                         item = QtWidgets.QTableWidgetItem()
                         item.setFlags(QtCore.Qt.ItemIsUserCheckable | QtCore.Qt.ItemIsEnabled)
@@ -681,7 +695,7 @@ class PrettyWidget(QtWidgets.QMainWindow):
                     elif row == P_LABEL:
                         self.fitp1.setItem(row, tcol, QtWidgets.QTableWidgetItem(str(val)))
                     else:
-                        txt = '' if str(val) == '' else str(format(float(val), self.floating))
+                        txt = '' if str(val) == '' else format(float(val), '.10g')
                         self.fitp1.setItem(row, tcol, QtWidgets.QTableWidgetItem(txt))
                 else:
                     if row in CHECK_ROWS:
@@ -689,6 +703,25 @@ class PrettyWidget(QtWidgets.QMainWindow):
                         item.setFlags(QtCore.Qt.ItemIsUserCheckable | QtCore.Qt.ItemIsEnabled)
                         item.setCheckState(QtCore.Qt.Checked if val == 2 else QtCore.Qt.Unchecked)
                         self.fitp1.setItem(row, tcol, item)
+        self._reset_missing_rows(len(list_pre_pk), offset, len(list_pre_pk[0]))
+
+    def _reset_missing_rows(self, first, offset, ncol):
+        """Peak rows that a short (built-in or old) preset does not contain go back to their
+        defaults, so links and limits of the previous peaks do not stay behind."""
+        for row in range(first, self.fitp1.rowCount()):
+            for tcol in range(offset, offset + ncol):
+                if tcol % 2 == 0:
+                    if row in CHECK_ROWS:
+                        item = QtWidgets.QTableWidgetItem()
+                        item.setFlags(QtCore.Qt.ItemIsUserCheckable | QtCore.Qt.ItemIsEnabled)
+                        item.setCheckState(QtCore.Qt.Checked if (row <= P_Q or row == P_BGLINK) else QtCore.Qt.Unchecked)
+                        self.fitp1.setItem(row, tcol, item)
+                elif row in REF_ROWS:
+                    w = self.fitp1.cellWidget(row, tcol)
+                    if w is not None:
+                        w.setCurrentIndex(0)
+                else:
+                    self._set(self.fitp1, row, tcol, '0' if row in (P_FRAC, P_SKEW, P_Q) else '')
 
     def setOptions(self, opts):
         if not isinstance(opts, dict):
@@ -1881,20 +1914,16 @@ class PrettyWidget(QtWidgets.QMainWindow):
                 name = pk['prefix'] + pn
                 if name in P and not (row == P_GAMMA and pk['idx'] in GAMMA_IS_WIDTH and P[name].expr == pk['prefix'] + 'sigma'
                                       and self._txt(self.fitp1, row, col) == ''):
-                    tip = f'± {P[name].stderr:.3g}' if P[name].stderr else None
-                    self._set(self.fitp1, row, col, P[name].value, tip=tip)
+                    self._write_back(self.fitp1, row, col, P[name])
         for j in range(4):
-            self._set(self.fitp0, R_POLY, 2 * j + 1, P[f'pg_c{j}'].value)
+            self._write_back(self.fitp0, R_POLY, 2 * j + 1, P[f'pg_c{j}'])
         for row, names in ((R_FD, ['amplitude', 'center', 'kt']), (R_ARCTAN, ['amplitude', 'center', 'sigma']),
                            (R_ERF, ['amplitude', 'center', 'sigma']), (R_VBM, ['ctr', 'd1', 'd2', 'd3', 'd4'])):
             if index_bg == {R_FD: BG_FD, R_ARCTAN: BG_ARCTAN, R_ERF: BG_ERF, R_VBM: BG_VBM}[row]:
                 for j, n in enumerate(names):
-                    self._set(self.fitp0, row, 2 * j + 1, P['bg_' + n].value,
-                              fmt='.4g' if row == R_FD else None,
-                              tip=f"± {P['bg_' + n].stderr:.3g}" if P['bg_' + n].stderr else None)
+                    self._write_back(self.fitp0, row, 2 * j + 1, P['bg_' + n])
                 if row == R_FD and 'bg_gw' in P:
-                    self._set(self.fitp0, R_FD, 9, P['bg_gw'].value, fmt='.4g',
-                              tip=f"± {P['bg_gw'].stderr:.3g}" if P['bg_gw'].stderr else None)
+                    self._write_back(self.fitp0, R_FD, 9, P['bg_gw'])
         if index_bg in BG_ACTIVE:
             for kname in ('bgk_k', 'bgk_B', 'bgk_s'):
                 if kname in P:
@@ -1913,6 +1942,10 @@ class PrettyWidget(QtWidgets.QMainWindow):
                 for kn in ('k', 'B', 's'):
                     if pk['prefix'] + 'bg_' + kn in P:
                         self._set(self.fitp1, P_BGLINK, 2 * pk['i'] + 1, P[pk['prefix'] + 'bg_' + kn].value, fmt='.6g')
+        for table in (self.fitp0, self.fitp1):
+            table.resizeColumnsToContents()                   # show every value in full
+            for c in range(1, table.columnCount(), 2):
+                table.setColumnWidth(c, table.columnWidth(c) + 8)
 
         # ---- uncertainties
         dq = self._derived_quantities(out, peaks, x)

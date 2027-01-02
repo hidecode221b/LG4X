@@ -1,6 +1,6 @@
 # LG4X 1.12
 
-XPS curve fitting built on lmfit, with a guided interface in which the spectrum is the workspace. The table-based interface of earlier versions is still included as the classic interface.
+XPS, UPS and NEXAFS curve fitting built on lmfit, with a guided interface in which the spectrum is the workspace. The table-based interface of earlier versions is still included as the classic interface.
 
 ```
 pip install -r requirements.txt
@@ -12,81 +12,37 @@ python main.py                # the classic table interface
 
 ## What the guided interface does
 
-- **Direct manipulation.** Double-click a peak top to add a peak. Drag its round handle to move it, its square handles to change the width, and the coloured edges to set the fit range. Every change can be undone.
+- **Direct manipulation.** Double-click a peak top to add a peak. Drag its round handle to move it, its square handles to change the width, and the coloured edges to set the fit range. The energy and intensity under the pointer are shown beside it. Every change can be undone.
 - **Numbered steps.** Energy scale, range and background, peaks, fit, results. A "What to do next" box always names the next action.
-- **Familiar quantities.** Position, width (FWHM), area and share, each with ± one standard deviation.
-- **Built-in knowledge.** The core level is recognised from the energy range, typical chemical states can be inserted as start peaks, and spin-orbit partners are added with the right splitting and area ratio.
-- **A verdict in plain language** after every fit, with where the model and data disagree and what to try. "Test whether another peak is justified" runs a trial fit and decides by BIC.
-- **Composition and reports.** Atomic percent across regions with propagated errors, a one-file HTML report with a methods paragraph (`docs/example_report.html`), CSV export, and project files (`.lg4x`).
-- **Files.** VAMAS, PHI `.spe`, SPECS Prodigy `.xy`, Thermo `.vgd`, CSV and text, by dialog or drag and drop. Presets of the classic interface can be imported.
+- **Peaks that depend on each other.** By default new peaks take the first peak's width and keep their distance from it; a tick box in step 3 switches this off. Spin-orbit partners are added with the right splitting and area ratio. Every value and link can be free, held, or limited.
+- **Six peak shapes**, all checked against lmfit, two of them asymmetric.
+- **A verdict in plain language** after every fit, with where the model and data disagree and what to try. "Test whether another peak is justified" runs a trial fit and decides by BIC. While a fit runs, the status bar shows its progress and a Stop button.
+- **Edges.** Fermi edge with resolution and a sloping density of states, valence band maximum and cutoff by two-line crossing, NEXAFS steps.
+- **Composition at any photon energy.** Sensitivity factors are rescaled to the photon energy used and, if set up, corrected for the light polarisation.
+- **Reports that can be reproduced.** A one-file HTML report with a methods paragraph, every variable and its limits ([example](docs/example_report.html)); `reproduce_fit.py` rebuilds the fits without LG4X.
 
-## Version numbers
+| | |
+|---|---|
+| ![Limits for all peaks](docs/screens/limits.png) | ![Baseline curve](docs/screens/spline.png) |
+| ![Fermi edge with two polynomials](docs/screens/fermi.png) | ![NEXAFS](docs/screens/nexafs.png) |
+| ![Survey scan](docs/screens/survey.png) | ![Verdict for an incomplete model](docs/screens/verdict.png) |
+| ![Composition](docs/screens/composition.png) | ![Light polarisation and analyser angle](docs/screens/polarisation.png) |
 
-Versions are numbered 1.00, 1.01, 1.02, 1.03, 1.04, 1.05, 1.06, 1.07, 1.08, 1.09, 1.10, 1.11, 1.12, …: the guided interface started at 1.00 and each release adds 0.01. Files and fit records store this number in their `version` field; older files that say 1.2.0 or 1.3.0 are versions 1.02 and 1.03 and load unchanged.
+## Files it reads
 
-## New in 1.12
+Open by dialog or by dragging files into the window. Presets of the classic interface can be imported too.
 
-- **Angular (β) correction of the sensitivity factors.** *Fit → Light polarisation and analyser angle…*, or *Polarisation and angle…* in the Composition window. Off by default; the setting is remembered between sessions and used by Composition and the report. Each factor is multiplied by
+| Format | Notes |
+|---|---|
+| Thermo Avantage Excel export `.xls`, `.xlsx` | One spectrum per sheet. Needs the photon energy, which LG4X asks for once |
+| Thermo Avantage `.vgd` | Photon energy and work function come from the file |
+| VAMAS `.vms`, `.npl` | All regular-scan blocks |
+| PHI MultiPak `.spe` | PC and UNIX files |
+| SPECS Prodigy `.xy` | Regions and cycles; scans are averaged |
+| Text `.txt`, `.csv`, `.dat`, `.xy` | Two columns; a header with `KE/eV` marks kinetic energy |
+| LG4X project `.lg4x` | Spectra with models and results |
 
-  W = 1 + β [ P · P₂(cos θ_E) − (1 − P)/2 · P₂(cos θ_k) ],   P₂(c) = (3c² − 1)/2
-
-  | Setting | Meaning |
-  |---|---|
-  | Linear polarisation P | 100 % for a planar undulator on axis; 0 % for a laboratory source, helium lamp or circular light |
-  | Angle between polarisation and analyser θ_E | from the polarisation vector (electric field) to the analyser direction |
-  | Angle between light beam and analyser θ_k | only used for the unpolarised part |
-  | Analyser acceptance | half-angle of the lens cone; the factor is averaged over it |
-
-  P = 100 % and 0 % are EX3ms's P = 1 and −0.5. β comes from the same Yeh–Lindau tables as the cross-sections (2 for every s level).
-- **The angles are measured from the analyser, not from the sample surface.** For an analyser along the surface normal and a polarisation tilted by α from the surface plane, θ_E = 90° − α. At 54.7° there is no correction.
-- **Near θ_E = 90°** (s-polarised light, normal emission) s levels such as C 1s and O 1s send almost no electrons to the analyser in this model. What is measured then depends on the acceptance, incomplete polarisation and elastic scattering (not modelled). LG4X leaves a level out when W < 0.02 and warns when W < 0.3; check such results with a sample of known composition.
-
-## New in 1.11
-
-- **Sensitivity factors at the photon energy (as in EX3ms).** The Scofield factors hold for Al Kα. In *Composition* and in the report each one is now multiplied by the cross-section ratio of its level:
-
-  RSF(hν) = RSF(Al Kα) × σ(hν) / σ(1486.6 eV)
-
-  σ are the Yeh–Lindau subshell cross-sections (Elettra WebCrossSections, taken from the EX3ms database) for all 462 levels LG4X knows, interpolated linearly up to 1500 eV. The photon energy is the one in step 1 of each spectrum. Example at 700 eV: C 1s 1.00 → 8.17, O 1s 2.93 → 20.6, Cr 2p 11.67 → 84.2. The factors are not rescaled to C 1s = 1, because composition depends only on their ratios. The Al Kα values can be chosen instead at the top of the dialog, and a factor can still be typed by hand.
-- A level that has no cross-section at its photon energy (below or just at its threshold, or above 1500 eV) is left out with the reason. A factor within 50 eV of the threshold is marked as uncertain, and regions measured at different photon energies bring up a reminder to normalise to the photon flux.
-- Not included: analyser transmission and escape depth, for which the kinetic-energy exponent is available. (The angular distribution was added in 1.12.)
-
-## New in 1.10
-
-- **Fermi edge with two polynomials (as in EX3ms).** The edge is now fitted as
-
-  I(E) = baseline(E) + Gaussian(gw) ⊗ [ amp · (1 + d1 s + d2 s² + d3 s³) · FD(E; E_F, kT) ],   s = depth below E_F (eV)
-
-  The polynomial inside the bracket is the slope of the valence-band density of states: it multiplies the Fermi–Dirac step, so it acts only where states are occupied, and it is broadened by the resolution together with the step. The baseline is a constant or, with *Add a baseline curve → Polynomial*, a polynomial over the whole range: the slope on the empty side (higher-order light, scattered light, detector background) that continues under the edge. Step 2 shows **Occupied side**: flat / linear / quadratic / cubic, and a **Two polynomials (as in EX3ms)** link that sets both to linear in one click. The coefficients d1–d3 can be typed, held or limited under *Background settings*; the report, fit record and `reproduce_fit.py` include them. On a synthetic Au edge with a 35 %/eV density slope and a sloping background, the flat model put E_F 38 meV too high and the resolution at 0.357 eV (truth 0.300, reduced χ² 5.6); the two-polynomial model gave E_F −2 ± 1 meV, 0.302 ± 0.004 eV and χ² 1.01.
-- **Fit progress in the status bar.** While a fit runs, a progress bar and a **Stop** button (or Esc) appear at the right of the status bar, and the message shows the spectrum, the current stage (first fit, other start values, value on a limit, …), the number of model evaluations, the running reduced χ² and the time. The rest of the window is locked until the fit ends. *Fit all* and *Apply model to similar spectra* fill the bar spectrum by spectrum. Stop restores the model as it was before Fit. After the fit the status bar adds the number of evaluations, fitted values and seconds to the verdict.
-
-## New in 1.09
-
-- **Pointer readout on the plot.** The energy and intensity under the pointer are shown in a small box right beside it (e.g. "BE 286.40 eV / 2306"), instead of at the far right of the status bar. The box moves to the other side of the pointer near the right or bottom edge, so it stays inside the plot; it disappears when the pointer leaves the plot, and never changes the plot's size.
-- **Work function 4 eV by default** for kinetic-energy data whose file gives none (Avantage Excel exports, two-column KE text files): BE = hν − KE − 4 eV once the photon energy is entered. The photon-energy dialog suggests 4 eV; step 1 still lets you change it per spectrum, and a work function stored in the file (VAMAS, .vgd) is used as before. Projects saved earlier keep the work function they were saved with.
-
-## New in 1.08
-
-Fixes for doublets when new peaks follow the first peak:
-
-- **Add all partners** now adds the partner of every main line, including lines that follow the first peak (before, it added nothing once peaks were linked).
-- **Doublets whose second line is broader** (2p of the 3d metals, e.g. Cr 2p, Fe 2p: Coster–Kronig broadening of 2p1/2) used to leave each partner's width free, so it did not depend on the first peak. With the option on, each partner now gets a fitted width ratio (0.8–2.0) to its main line, shared by all partners in the fit: one 2p3/2 width (the first peak's) and one 2p1/2 width for all chemical states. The same happens to existing partners when the box is ticked, and to suggested peaks. Doublets with equal widths (e.g. Ag 3d, Au 4f) already followed the first peak through their main line and are unchanged.
-
-## New in 1.07
-
-- **Thermo Avantage Excel exports (.xls, .xlsx)**, as written by the Avantage data system at BL3.2Ua: *File → Open* or drag the workbook in. Each sheet with a "Kinetic Energy (E)" or "Binding Energy (E)" column becomes one spectrum, named after the sheet (e.g. wide, C1s, Cr2p, O1s); sheets such as "Titles" are skipped. Pass energy, scans, lens mode and the original .VGD path are kept with the spectrum. Reading .xls needs `xlrd`, .xlsx needs `openpyxl` (both in requirements.txt).
-- **Photon energy asked once.** The export does not contain the photon energy, so after opening kinetic-energy spectra without one, LG4X asks for a single photon energy and work function for all of them and shows them in binding energy straight away. It suggests a value written in the folder or file name (BL3.2Ua folders such as `XPS_G2_PE700eV`) or else the last value entered; check it against the logbook. Both stay editable in step 1 of each spectrum.
-- **Counting-statistics weighting for count rates.** Avantage writes counts per second. The counting time per point (dwell × scans = total acquisition time / number of steps, e.g. 0.5 s for 5 scans of 0.1 s) is read from the sheet, and the fit weights each point by σ = √(y t)/t, so reduced χ² and the verdict mean the same as for raw counts. The intensities are shown as exported. Avantage .vgd files get the same weighting from their DwellTime and Scans. The report and fit record give the counting time used.
-
-## New in 1.06
-
-- **New peaks follow the first peak (default).** With the tick box in step 3 on (it is on for every new spectrum), each peak added after the first, by double-click, *Add peak*, *Suggest peaks*, *Typical states* or *Duplicate*, is linked to the first peak with the same FWHM (width ratio 1) and its present distance. Both links are exact under the default link rules. The first peak's position and width are fitted, so all peaks move and broaden together, and every area stays free. Doublet partners keep their own link (splitting and area ratio) to their main line. Deleting the first peak makes the next one first, and the others follow it. Unticking removes these links; ticking links every free peak at once; both are one undo step.
-- Because each distance is held at its starting value, a start position that is a little off shows up as a misfit. In the PET examples the C 1s fit goes from reduced χ² 0.9 to 4.1 and the O 1s from 1.0 to 2.1 when the suggested starts are used. To let the distances adjust, set *Limits for all peaks → Separation from the linked peak* to a range (e.g. ± 0.3 eV), or untick the box. Projects saved before 1.06 load with the option on, but their peaks are not relinked.
-
-## New in 1.05
-
-- **Exponentially modified Gaussian** ("Asymmetric (exponential Gaussian)" in the peak-shape list): lmfit's `ExponentialGaussianModel`, a Gaussian with an exponential tail towards high binding energy. The peak card shows the Gaussian FWHM and the **tail length** τ in eV (lmfit's γ = 1/τ). Unlike Doniach–Šunjić its area is finite, so the area and composition do not depend on the fit range. The position is the centre of the Gaussian, which lies below the peak top by an amount that grows with the tail; the results list the FWHM of the whole peak. Linked peaks (doublets) share the tail length scaled with the width ratio. Classic presets with an ExponentialGaussian peak now import as this shape.
-- **Line shapes checked against lmfit.** `test_shapes.py` compares every shape with lmfit's own model and with an independent formula, on binding- and kinetic-energy axes (see *Peak shapes* below).
+Kinetic energies are converted as **BE = hν − KE − work function**. The work function is 4 eV unless the file gives one, and can be changed in step 1. Calibrate it with a reference such as Au 4f or the Fermi edge.
 
 ## Peak shapes
 
@@ -99,46 +55,47 @@ Fixes for doublets when new peaks follow the first peak:
 | Doniach–Šunjić | `lmfit.lineshapes.doniach` | width → σ = width/2; asymmetry → γ | Mirrored on a binding-energy axis (lmfit's tail points to lower x). The width field is 2σ, which equals the FWHM only when γ = 0; the results give the true FWHM. No finite area: the area is integrated over the fit range. |
 | Exponential Gaussian | `lmfit.lineshapes.expgaussian` (`ExponentialGaussianModel`) | FWHM (Gaussian part) → σ = FWHM/2.3548; tail length τ → γ = 1/τ | Evaluated in an overflow-free form (same values as lmfit to 10⁻¹³; lmfit's own form returns nan far from a steep peak). Mirrored on a kinetic-energy axis, so the tail is always on the loss side. Area = amplitude. |
 
-## New in 1.04
+## Fermi edge
 
-- **Clear all peaks.** Step 3 has a "Clear all peaks" link (also *Edit → Clear all peaks*, Ctrl+Shift+Delete) that deletes every peak of the spectrum at once, to start a new trial model. The background, range and limits for all peaks stay; one Ctrl+Z brings all the peaks back.
-- **Whole row of the spectra list is clickable.** A click anywhere on an entry (name, second line, fit state or the empty space) selects the spectrum.
-- **Drop-down lists ignore the mouse wheel.** Peak shape, background type, axis and every other drop-down list change only by a click (or the keyboard), so scrolling the panel no longer changes a peak shape by accident. Whole-number fields (such as the curve degree) react to the wheel only while they have the keyboard focus, like the number fields.
+I(E) = baseline(E) + Gaussian(gw) ⊗ [ amp · (1 + d1 s + d2 s² + d3 s³) · FD(E; E_F, kT) ],   s = depth below E_F in eV
 
-## New in 1.03
+- **Occupied side** (step 2): the polynomial in the bracket is the slope of the density of states, flat to cubic.
+- **Empty side**: *Add a baseline curve → Polynomial* gives the slope from higher-order or scattered light, which continues under the edge.
+- *Two polynomials (as in EX3ms)* sets both to linear in one click.
+- kT is held at the sample temperature by default, so gw is the energy resolution.
 
-- **Background defaults and Tougaard settings.** Narrow-Shirley starts from width 20 eV and decay 5 eV. The Tougaard cross-section K(T) = B·T / ((C + C′T²)² + D·T²) is a setting everywhere it is used, starting from B = 2866, C = 1643, C′ = 1, D = 1, for the Tougaard part under a fitted background and for the "Tougaard (universal)" background. For the latter, B is matched to the high binding-energy end of the range unless it is held.
-- **Peak names on the plot.** Every peak carries its name, and names stay visible at any zoom: when a peak top is above the view, its name hangs from the upper edge. *View → Peak names on the plot* switches them off.
-- **Wheel and trackpad.** Scroll zooms the energy axis (or the intensity axis, or both: *View → Scroll and trackpad zoom*). Shift + scroll zooms the intensity axis, Ctrl or Cmd + scroll both. A sideways swipe moves along the energy axis; a pinch on a macOS trackpad zooms both axes.
-- **Presets with the energy scale.** A model preset now stores photon energy, work function and shift. Applying it offers "Model and energy scale" or "Model only", so a beamline series can be set up from one preset.
+## Composition and sensitivity factors
 
-## New in 1.02
+Atomic % = (A / S) / Σ(A / S), with S = RSF(Al Kα) × σ(hν)/σ(1486.6 eV) × W
 
-- **Reproducible fit record.** The report now has, for every region, a "Fit record": energy scale, range, weighting, and every variable with value, error, start value, status (fitted, held, or tied with its expression) and limits, followed by the exact formulas of the shapes and backgrounds used. The same record is embedded in the report as JSON and can be exported (*File → Export fit record*). `reproduce_fit.py` rebuilds the fit curves from it with numpy and scipy alone.
-- **Model presets.** *File → Save this model as a preset* stores range, background and its settings, baseline curve, peaks, links, and all general and per-peak limits; *Apply a model preset* puts them on another spectrum, which keeps its own energy shift. A fit record can be applied the same way.
-- **Baseline curve types.** Besides the spline through points: a B-spline with control points (degree 1 to 3), which is gentler, and a polynomial (degree 1 to 3), which needs no points.
-- **Background settings.** A dialog in step 2 lists the variables of the chosen background (for narrow-Shirley: step, width, decay, Tougaard part, baseline level) with start value, hold and limits, plus the number of end points averaged and multi-start.
-- **Auger lines.** *Mark elements* draws Auger lines as well as core levels; identification looks for each Auger group of the elements found where it must be, and says which ones fall outside the scan (with Al Kα, C KLL lies near 1220 eV binding energy).
-- **Steady plot, pointer read-out.** The hint line under the plot has a fixed height, so the plot no longer resizes as the pointer moves; energy and intensity under the pointer are shown in the status bar.
-- **Clear all.** *File → Close all spectra*, or "Clear all" above the list.
+| Factor | Source | Default |
+|---|---|---|
+| RSF(Al Kα) | Scofield, C 1s = 1 | always |
+| σ(hν)/σ(1486.6 eV) | Yeh–Lindau cross-sections, up to 1500 eV | on |
+| W, angular distribution (β) | Yeh–Lindau β, light polarisation, analyser angle | off |
+| KE^n, transmission and escape depth | exponent n typed in the Composition window | off (n = 0) |
 
-## New in 1.01
+W = 1 + β [ P · P₂(cos θ_E) − (1 − P)/2 · P₂(cos θ_k) ]. P is the degree of linear polarisation, θ_E the angle from the polarisation vector to the analyser, and θ_k the angle from the light beam to the analyser. **The angles are measured from the analyser, not from the sample surface.** Set them under *Fit → Light polarisation and analyser angle…*. The release notes for 1.11 and 1.12 give the details and limits.
 
-- **Limits on every value, general and per peak.** Position, width, area and the shape values can each be free, held, kept between two values, or kept within ± a deviation from the present value (an amount or a percentage). "Limits for all peaks" sets the general rule; a peak can override it (··· on the peak card → Limits).
-- **Doublet links that may vary.** Splitting, area ratio and width ratio are exact by default and can be given the same kinds of limit, for example a splitting within ± 0.2 eV. The fitted value is shown with its error.
-- **Baseline curve on any background.** Points are placed and dragged on the plot; their heights are fitted or kept as placed. For Auger overlap, loss structure and secondary electrons.
-- **Valence band maximum and cutoff by two-line crossing.** One line through the leading edge, one through the baseline; the crossing point is reported with its error, and for a cutoff with known photon energy the work function. The two windows are dragged on the plot.
-- **NEXAFS.** Photon-energy axis, arctangent and error-function edge steps under the resonances; step position and width can be typed and held.
-- **Kinetic-energy data.** Enter the photon energy (and work function) in step 1 and the spectrum is shown and fitted in binding energy.
-- **Survey scans.** "Identify peaks" labels core levels and Auger groups and estimates the overall charging shift; "Mark elements" overlays all lines of chosen elements.
-- **Window and layout.** View menu: window size (presets, custom, fill the screen), plot and panel widths (also by dragging the dividers), text size 85–150 %, dark theme. Settings are remembered. The window never exceeds the screen.
-- **Examples** for each kind of analysis (press Examples).
+## Things to know
 
-| | |
-|---|---|
-| ![Limits for all peaks](docs/screens/limits.png) | ![Spline baseline](docs/screens/spline.png) |
-| ![Valence band maximum](docs/screens/vbm.png) | ![NEXAFS](docs/screens/nexafs.png) |
-| ![Survey scan](docs/screens/survey.png) | ![Verdict for an incomplete model](docs/screens/verdict.png) |
+- "Within ±" limits are measured from the value at the moment Fit is pressed, so fitting repeatedly can walk a value further than the limit in total.
+- Reproduction outside LG4X is exact for uniform energy grids (as instruments record them). The record holds the fitted values to full precision; the tables in the report show 9 significant digits.
+- A B-spline does not pass through its points: they are control values that pull the curve.
+- The strict universal Tougaard cross-section has D = 0. The default D = 1 follows the classic LG4X defaults and changes the kernel by less than 0.02 %. Three-parameter cross-sections need C′ = −1.
+- With the default narrow-Shirley width of 20 eV, the step does not fade inside a range shorter than that and the model then equals an ordinary fitted Shirley; the verdict says so. The width and decay are fitted (several starts) unless held.
+- Pinch zoom is handled through Qt's native gesture events, which exist on macOS; it could only be simulated in the tests, not tried on a trackpad.
+- A fitted spline baseline and a fitted Shirley step can stand in for each other. The peak areas then have larger (honest) error bars and the verdict says so; shaping the spline by hand or using "Shirley, subtracted first" avoids it.
+- The crossing point of a valence band maximum or cutoff depends on which part of the edge is taken as straight. Report the windows with the value.
+- Typical chemical-state energies and splittings are handbook values compiled for convenience. They are starting points for a fit, not assignments.
+- Survey labels are suggestions. Verify them with narrow scans.
+- Composition errors come from the fits only. Sensitivity factors and the missing transmission correction typically add 10–20 %, and more when the regions have very different kinetic energies, as with soft X-rays.
+- Regions measured at different photon energies can only be compared after normalising to the photon flux (I0).
+- With polarised light near 90° to the analyser, s levels (C 1s, O 1s) give almost no signal in the atomic model. Calibrate s levels against p, d or f levels with a sample of known composition.
+- "New peaks follow the first peak" holds each distance at its starting value and uses one width. If the components have different widths, or the start positions are slightly off, the fit is visibly worse: untick the box, or give *Separation from the linked peak* a range.
+- With count rates (Avantage) the counts are estimated from the counting time per point, so the weights are approximate.
+- Free-form constraint expressions and the Abbe fit method remain in the classic interface only.
+- The automated tests run on Linux without a display (Python 3.13, PyQt5 5.15.11, lmfit 1.3.4, numpy 2.5, scipy 1.18, matplotlib 3.11). They do not replace a look at the window on Windows and macOS.
 
 ## Code layout
 
@@ -154,6 +111,7 @@ Fixes for doublets when new peaks follow the first peak:
 | `lg4x/crosssection.py`, `lg4x/data/cross_sections.txt` | Sensitivity factors at the photon energy; Yeh–Lindau cross-section table |
 | `lg4x/quant.py`, `lg4x/report.py`, `lg4x/project.py` | Composition, reports and CSV, file import, projects, presets and examples |
 | `lg4x/record.py` | The complete record of a fit and the formulas, for reproduction elsewhere |
+| `tools/` | `make_docs.py` regenerates `docs/`; `build_cross_sections.py` builds the cross-section table |
 | `reproduce_fit.py` | Standalone check: rebuilds fits from a record with numpy and scipy only |
 | `lg4x/ui/` | The PyQt5 interface (main window, action groups, step panel, plot, dialogs) |
 | `main.py` | The classic table interface (its own copy of the fitting code) |
@@ -181,30 +139,143 @@ All run without a display:
 |---|---|
 | `python test_backgrounds.py` | Background and edge algorithms against synthetic spectra |
 | `python test_formats.py <folder>` | File readers against example files, including Avantage Excel exports |
-| `python test_engine.py` | Engine and assistant against known answers: limits, links, baseline curves, steps, onsets, kinetic energy, survey; independent reproduction of eleven model types |
+| `python test_engine.py` | Engine and assistant against known answers: limits, links, baseline curves, steps, onsets, kinetic energy, survey; independent reproduction of the fits; sensitivity factors and the angular correction against EX3ms's formulas |
 | `python test_app.py` | The real window, driven through whole analyses |
 | `python test_shapes.py` | Every peak shape against lmfit's own model and an independent formula; area, FWHM, tail side, fit recovery |
-| `python test_ui_controls.py` | Clear all peaks with undo, clicks anywhere on a list row, drop-down lists against the mouse wheel |
+| `python test_ui_controls.py` | Peaks that follow the first peak, doublets, photon-energy dialog, Fermi-edge controls, fit progress and Stop, Composition and polarisation settings, list clicks, mouse wheel on menus |
+| `python test_classic.py` | Classic interface: digits of table values, presets, leftover links and limits |
 
-## Things to know
+## Release notes
 
-- "Within ±" limits are measured from the value at the moment Fit is pressed, so fitting repeatedly can walk a value further than the limit in total.
-- Reproduction outside LG4X is exact for uniform energy grids (as instruments record them). The record holds the fitted values to full precision; the tables in the report show 9 significant digits.
-- A B-spline does not pass through its points: they are control values that pull the curve.
-- The strict universal Tougaard cross-section has D = 0. The default D = 1 follows the classic LG4X defaults and changes the kernel by less than 0.02 %. Three-parameter cross-sections need C′ = −1.
-- With the default narrow-Shirley width of 20 eV, the step does not fade inside a range shorter than that and the model then equals an ordinary fitted Shirley; the verdict says so. The width and decay are fitted (several starts) unless held.
-- Pinch zoom is handled through Qt's native gesture events, which exist on macOS; it could only be simulated in the tests, not tried on a trackpad.
-- A fitted spline baseline and a fitted Shirley step can stand in for each other. The peak areas then have larger (honest) error bars and the verdict says so; shaping the spline by hand or using "Shirley, subtracted first" avoids it.
-- The crossing point of a valence band maximum or cutoff depends on which part of the edge is taken as straight. Report the windows with the value.
-- Typical chemical-state energies and splittings are handbook values compiled for convenience. They are starting points for a fit, not assignments.
-- Survey labels are suggestions. Verify them with narrow scans.
-- Composition errors come from the fits only. Sensitivity factors and the missing transmission correction typically add 10–20 %.
-- Free-form constraint expressions and the Abbe fit method remain in the classic interface only.
-- The automated tests ran on Linux (offscreen) with Python 3.12, PyQt5 5.15, lmfit 1.3 and matplotlib 3.11. The interface has not been run on Windows or macOS displays.
+Versions are numbered 1.00, 1.01, 1.02, …; each release adds 0.01. Files and fit records store this number in their `version` field. Older files that say 1.2.0 or 1.3.0 are versions 1.02 and 1.03. Files of every version load.
+
+| Version | Main change |
+|---|---|
+| 1.12 | Angular (β) correction; light polarisation and analyser angle |
+| 1.11 | Sensitivity factors at the photon energy (Yeh–Lindau cross-sections) |
+| 1.10 | Fermi edge with two polynomials; progress bar and Stop |
+| 1.09 | Pointer readout on the plot; work function 4 eV by default |
+| 1.08 | Doublets follow the first peak |
+| 1.07 | Avantage Excel import; photon energy asked once; weights for count rates |
+| 1.06 | New peaks follow the first peak |
+| 1.05 | Exponential Gaussian; peak shapes checked against lmfit |
+| 1.04 | Clear all peaks; clickable list rows; wheel-safe menus |
+| 1.03 | Background defaults; peak names at any zoom; trackpad; presets with the energy scale |
+| 1.02 | Auger lines, B-spline and polynomial baselines, model presets, reproducible fit record |
+| 1.01 | Limits, variable doublet links, baseline curve, two-line crossing, NEXAFS, kinetic energy, survey |
+| 1.00 | The guided interface |
+
+### 1.12
+
+- **Angular (β) correction of the sensitivity factors.** *Fit → Light polarisation and analyser angle…*, or *Polarisation and angle…* in the Composition window. Off by default; the setting is remembered between sessions and used by Composition and the report. Each factor is multiplied by
+
+  W = 1 + β [ P · P₂(cos θ_E) − (1 − P)/2 · P₂(cos θ_k) ],   P₂(c) = (3c² − 1)/2
+
+  | Setting | Meaning |
+  |---|---|
+  | Linear polarisation P | 100 % for a planar undulator on axis; 0 % for a laboratory source, helium lamp or circular light |
+  | Angle between polarisation and analyser θ_E | from the polarisation vector (electric field) to the analyser direction |
+  | Angle between light beam and analyser θ_k | only used for the unpolarised part |
+  | Analyser acceptance | half-angle of the lens cone; the factor is averaged over it |
+
+  P = 100 % and 0 % are EX3ms's P = 1 and −0.5. β comes from the same Yeh–Lindau tables as the cross-sections (2 for every s level).
+- **The angles are measured from the analyser, not from the sample surface.** For an analyser along the surface normal and a polarisation tilted by α from the surface plane, θ_E = 90° − α. At 54.7° there is no correction.
+- **Near θ_E = 90°** (s-polarised light, normal emission) s levels such as C 1s and O 1s send almost no electrons to the analyser in this model. What is measured then depends on the acceptance, incomplete polarisation and elastic scattering (not modelled). LG4X leaves a level out when W < 0.02 and warns when W < 0.3; check such results with a sample of known composition.
+
+### 1.11
+
+- **Sensitivity factors at the photon energy (as in EX3ms).** The Scofield factors hold for Al Kα. In *Composition* and in the report each one is now multiplied by the cross-section ratio of its level:
+
+  RSF(hν) = RSF(Al Kα) × σ(hν) / σ(1486.6 eV)
+
+  σ are the Yeh–Lindau subshell cross-sections (Elettra WebCrossSections, taken from the EX3ms database) for all 462 levels LG4X knows, interpolated linearly up to 1500 eV. The photon energy is the one in step 1 of each spectrum. Example at 700 eV: C 1s 1.00 → 8.17, O 1s 2.93 → 20.6, Cr 2p 11.67 → 84.2. The factors are not rescaled to C 1s = 1, because composition depends only on their ratios. The Al Kα values can be chosen instead at the top of the dialog, and a factor can still be typed by hand.
+- A level that has no cross-section at its photon energy (below or just at its threshold, or above 1500 eV) is left out with the reason. A factor within 50 eV of the threshold is marked as uncertain, and regions measured at different photon energies bring up a reminder to normalise to the photon flux.
+- Not included: analyser transmission and escape depth, for which the kinetic-energy exponent is available. (The angular distribution was added in 1.12.)
+
+### 1.10
+
+- **Fermi edge with two polynomials (as in EX3ms).** The edge is now fitted as
+
+  I(E) = baseline(E) + Gaussian(gw) ⊗ [ amp · (1 + d1 s + d2 s² + d3 s³) · FD(E; E_F, kT) ],   s = depth below E_F (eV)
+
+  The polynomial inside the bracket is the slope of the valence-band density of states: it multiplies the Fermi–Dirac step, so it acts only where states are occupied, and it is broadened by the resolution together with the step. The baseline is a constant or, with *Add a baseline curve → Polynomial*, a polynomial over the whole range: the slope on the empty side (higher-order light, scattered light, detector background) that continues under the edge. Step 2 shows **Occupied side**: flat / linear / quadratic / cubic, and a **Two polynomials (as in EX3ms)** link that sets both to linear in one click. The coefficients d1–d3 can be typed, held or limited under *Background settings*; the report, fit record and `reproduce_fit.py` include them. On a synthetic Au edge with a 35 %/eV density slope and a sloping background, the flat model put E_F 38 meV too high and the resolution at 0.357 eV (truth 0.300, reduced χ² 5.6); the two-polynomial model gave E_F −2 ± 1 meV, 0.302 ± 0.004 eV and χ² 1.01.
+- **Fit progress in the status bar.** While a fit runs, a progress bar and a **Stop** button (or Esc) appear at the right of the status bar, and the message shows the spectrum, the current stage (first fit, other start values, value on a limit, …), the number of model evaluations, the running reduced χ² and the time. The rest of the window is locked until the fit ends. *Fit all* and *Apply model to similar spectra* fill the bar spectrum by spectrum. Stop restores the model as it was before Fit. After the fit the status bar adds the number of evaluations, fitted values and seconds to the verdict.
+
+### 1.09
+
+- **Pointer readout on the plot.** The energy and intensity under the pointer are shown in a small box right beside it (e.g. "BE 286.40 eV / 2306"), instead of at the far right of the status bar. The box moves to the other side of the pointer near the right or bottom edge, so it stays inside the plot; it disappears when the pointer leaves the plot, and never changes the plot's size.
+- **Work function 4 eV by default** for kinetic-energy data whose file gives none (Avantage Excel exports, two-column KE text files): BE = hν − KE − 4 eV once the photon energy is entered. The photon-energy dialog suggests 4 eV; step 1 still lets you change it per spectrum, and a work function stored in the file (VAMAS, .vgd) is used as before. Projects saved earlier keep the work function they were saved with.
+
+### 1.08
+
+Fixes for doublets when new peaks follow the first peak:
+
+- **Add all partners** now adds the partner of every main line, including lines that follow the first peak (before, it added nothing once peaks were linked).
+- **Doublets whose second line is broader** (2p of the 3d metals, e.g. Cr 2p, Fe 2p: Coster–Kronig broadening of 2p1/2) used to leave each partner's width free, so it did not depend on the first peak. With the option on, each partner now gets a fitted width ratio (0.8–2.0) to its main line, shared by all partners in the fit: one 2p3/2 width (the first peak's) and one 2p1/2 width for all chemical states. The same happens to existing partners when the box is ticked, and to suggested peaks. Doublets with equal widths (e.g. Ag 3d, Au 4f) already followed the first peak through their main line and are unchanged.
+
+### 1.07
+
+- **Thermo Avantage Excel exports (.xls, .xlsx)**, as written by the Avantage data system at BL3.2Ua: *File → Open* or drag the workbook in. Each sheet with a "Kinetic Energy (E)" or "Binding Energy (E)" column becomes one spectrum, named after the sheet (e.g. wide, C1s, Cr2p, O1s); sheets such as "Titles" are skipped. Pass energy, scans, lens mode and the original .VGD path are kept with the spectrum. Reading .xls needs `xlrd`, .xlsx needs `openpyxl` (both in requirements.txt).
+- **Photon energy asked once.** The export does not contain the photon energy, so after opening kinetic-energy spectra without one, LG4X asks for a single photon energy and work function for all of them and shows them in binding energy straight away. It suggests a value written in the folder or file name (BL3.2Ua folders such as `XPS_G2_PE700eV`) or else the last value entered; check it against the logbook. Both stay editable in step 1 of each spectrum.
+- **Counting-statistics weighting for count rates.** Avantage writes counts per second. The counting time per point (dwell × scans = total acquisition time / number of steps, e.g. 0.5 s for 5 scans of 0.1 s) is read from the sheet, and the fit weights each point by σ = √(y t)/t, so reduced χ² and the verdict mean the same as for raw counts. The intensities are shown as exported. Avantage .vgd files get the same weighting from their DwellTime and Scans. The report and fit record give the counting time used.
+
+### 1.06
+
+- **New peaks follow the first peak (default).** With the tick box in step 3 on (it is on for every new spectrum), each peak added after the first, by double-click, *Add peak*, *Suggest peaks*, *Typical states* or *Duplicate*, is linked to the first peak with the same FWHM (width ratio 1) and its present distance. Both links are exact under the default link rules. The first peak's position and width are fitted, so all peaks move and broaden together, and every area stays free. Doublet partners keep their own link (splitting and area ratio) to their main line. Deleting the first peak makes the next one first, and the others follow it. Unticking removes these links; ticking links every free peak at once; both are one undo step.
+- Because each distance is held at its starting value, a start position that is a little off shows up as a misfit. In the PET examples the C 1s fit goes from reduced χ² 0.9 to 4.1 and the O 1s from 1.0 to 2.1 when the suggested starts are used. To let the distances adjust, set *Limits for all peaks → Separation from the linked peak* to a range (e.g. ± 0.3 eV), or untick the box. Projects saved before 1.06 load with the option on, but their peaks are not relinked.
+
+### 1.05
+
+- **Exponentially modified Gaussian** ("Asymmetric (exponential Gaussian)" in the peak-shape list): lmfit's `ExponentialGaussianModel`, a Gaussian with an exponential tail towards high binding energy. The peak card shows the Gaussian FWHM and the **tail length** τ in eV (lmfit's γ = 1/τ). Unlike Doniach–Šunjić its area is finite, so the area and composition do not depend on the fit range. The position is the centre of the Gaussian, which lies below the peak top by an amount that grows with the tail; the results list the FWHM of the whole peak. Linked peaks (doublets) share the tail length scaled with the width ratio. Classic presets with an ExponentialGaussian peak now import as this shape.
+- **Line shapes checked against lmfit.** `test_shapes.py` compares every shape with lmfit's own model and with an independent formula, on binding- and kinetic-energy axes (see *Peak shapes* above).
+
+### 1.04
+
+- **Clear all peaks.** Step 3 has a "Clear all peaks" link (also *Edit → Clear all peaks*, Ctrl+Shift+Delete) that deletes every peak of the spectrum at once, to start a new trial model. The background, range and limits for all peaks stay; one Ctrl+Z brings all the peaks back.
+- **Whole row of the spectra list is clickable.** A click anywhere on an entry (name, second line, fit state or the empty space) selects the spectrum.
+- **Drop-down lists ignore the mouse wheel.** Peak shape, background type, axis and every other drop-down list change only by a click (or the keyboard), so scrolling the panel no longer changes a peak shape by accident. Whole-number fields (such as the curve degree) react to the wheel only while they have the keyboard focus, like the number fields.
+
+### 1.03
+
+- **Background defaults and Tougaard settings.** Narrow-Shirley starts from width 20 eV and decay 5 eV. The Tougaard cross-section K(T) = B·T / ((C + C′T²)² + D·T²) is a setting everywhere it is used, starting from B = 2866, C = 1643, C′ = 1, D = 1, for the Tougaard part under a fitted background and for the "Tougaard (universal)" background. For the latter, B is matched to the high binding-energy end of the range unless it is held.
+- **Peak names on the plot.** Every peak carries its name, and names stay visible at any zoom: when a peak top is above the view, its name hangs from the upper edge. *View → Peak names on the plot* switches them off.
+- **Wheel and trackpad.** Scroll zooms the energy axis (or the intensity axis, or both: *View → Scroll and trackpad zoom*). Shift + scroll zooms the intensity axis, Ctrl or Cmd + scroll both. A sideways swipe moves along the energy axis; a pinch on a macOS trackpad zooms both axes.
+- **Presets with the energy scale.** A model preset now stores photon energy, work function and shift. Applying it offers "Model and energy scale" or "Model only", so a beamline series can be set up from one preset.
+
+### 1.02
+
+- **Reproducible fit record.** The report now has, for every region, a "Fit record": energy scale, range, weighting, and every variable with value, error, start value, status (fitted, held, or tied with its expression) and limits, followed by the exact formulas of the shapes and backgrounds used. The same record is embedded in the report as JSON and can be exported (*File → Export fit record*). `reproduce_fit.py` rebuilds the fit curves from it with numpy and scipy alone.
+- **Model presets.** *File → Save this model as a preset* stores range, background and its settings, baseline curve, peaks, links, and all general and per-peak limits; *Apply a model preset* puts them on another spectrum, which keeps its own energy shift. A fit record can be applied the same way.
+- **Baseline curve types.** Besides the spline through points: a B-spline with control points (degree 1 to 3), which is gentler, and a polynomial (degree 1 to 3), which needs no points.
+- **Background settings.** A dialog in step 2 lists the variables of the chosen background (for narrow-Shirley: step, width, decay, Tougaard part, baseline level) with start value, hold and limits, plus the number of end points averaged and multi-start.
+- **Auger lines.** *Mark elements* draws Auger lines as well as core levels; identification looks for each Auger group of the elements found where it must be, and says which ones fall outside the scan (with Al Kα, C KLL lies near 1220 eV binding energy).
+- **Steady plot, pointer read-out.** The hint line under the plot has a fixed height, so the plot no longer resizes as the pointer moves; energy and intensity under the pointer are shown in the status bar.
+- **Clear all.** *File → Close all spectra*, or "Clear all" above the list.
+
+### 1.01
+
+- **Limits on every value, general and per peak.** Position, width, area and the shape values can each be free, held, kept between two values, or kept within ± a deviation from the present value (an amount or a percentage). "Limits for all peaks" sets the general rule; a peak can override it (··· on the peak card → Limits).
+- **Doublet links that may vary.** Splitting, area ratio and width ratio are exact by default and can be given the same kinds of limit, for example a splitting within ± 0.2 eV. The fitted value is shown with its error.
+- **Baseline curve on any background.** Points are placed and dragged on the plot; their heights are fitted or kept as placed. For Auger overlap, loss structure and secondary electrons.
+- **Valence band maximum and cutoff by two-line crossing.** One line through the leading edge, one through the baseline; the crossing point is reported with its error, and for a cutoff with known photon energy the work function. The two windows are dragged on the plot.
+- **NEXAFS.** Photon-energy axis, arctangent and error-function edge steps under the resonances; step position and width can be typed and held.
+- **Kinetic-energy data.** Enter the photon energy (and work function) in step 1 and the spectrum is shown and fitted in binding energy.
+- **Survey scans.** "Identify peaks" labels core levels and Auger groups and estimates the overall charging shift; "Mark elements" overlays all lines of chosen elements.
+- **Window and layout.** View menu: window size (presets, custom, fill the screen), plot and panel widths (also by dragging the dividers), text size 85–150 %, dark theme. Settings are remembered. The window never exceeds the screen.
+- **Examples** for each kind of analysis (press Examples).
 
 ---
 
-The notes below describe revision 0.09 of the classic interface and the formulation shared by both.
+The notes below describe the classic interface and the formulation shared by both. Its manual is the [main readme](../README.md) of the repository.
+
+# Classic interface: revision 0.10
+
+- **Values keep their digits.** Tables show six significant digits instead of two decimals. Before, a fitted area of 0.0042 was written back as 0.00, and a ratio of 0.6667 in a preset was loaded as 0.67.
+- **Held values stay as typed.** Before, a held width of 0.4255 became 0.43 after the first fit, so the next fit used another value.
+- **No leftovers from the previous model.** *New*, the built-in examples and presets of older versions now clear links and limits that they do not contain.
+- **Photon energy is kept.** Presets with empty `hn`, `wf` or range cells no longer erase the present ones, so the periodic table stays at the right energy.
+
+`python test_classic.py` checks these points. Presets saved with revision 0.09 contain the numbers that the tables showed then. Repeated fits can differ slightly from 0.09, because the start values are no longer rounded.
 
 # Classic interface: revision 0.09 notes
 

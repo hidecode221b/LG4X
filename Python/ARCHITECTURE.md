@@ -163,7 +163,7 @@ Build the widget in the matching `_build_…` method of `Inspector`, set its sta
 - **Labels on the plot float.** `PlotView._place_labels` positions peak names, survey labels and element markers for the current view; call it after any change of the axis limits.
 - **Wheel, swipe and pinch** are handled in `PlotView.eventFilter` and `PlotView.scroll` (data coordinates, testable), not through matplotlib's scroll event, which drops sideways scrolls and pinches.
 - **No pixel constants for text.** Field widths come from font metrics (`NumberEdit`), the step panel sizes itself from its contents (`MainWindow._fit_inspector`), plot margins are in pixels scaled with the text size.
-- **Every feature has a check** against a known answer in `test_engine.py` (physics) or `test_app.py` (interface). Run all five test files before and after a change. Use `Combo()` and `SpinBox()` from `widgets.py`, never a bare `QComboBox`/`QSpinBox`, so no setting changes when the user scrolls the panel.
+- **Every feature has a check** against a known answer in `test_engine.py` (physics) or `test_app.py` (interface). Run all seven test files before and after a change. Use `Combo()` and `SpinBox()` from `widgets.py`, never a bare `QComboBox`/`QSpinBox`, so no setting changes when the user scrolls the panel.
 
 ## Tests
 
@@ -171,12 +171,13 @@ Build the widget in the matching `_build_…` method of `Inspector`, set its sta
 |---|---|---|
 | `python test_backgrounds.py` | `xpspy` algorithms against synthetic spectra | – |
 | `python test_formats.py <folder>` | file readers against example files; the Avantage Excel reader on a generated .xlsx (and a real .xls when present) | example files, xlrd, openpyxl |
-| `python test_engine.py` | engine, limits, links, baseline curves, steps, onsets, assistant, independent reproduction | – |
+| `python test_engine.py` | engine, limits, links, baseline curves, steps, onsets, assistant, independent reproduction, sensitivity factors and angular correction | – |
 | `python test_app.py` | the real window through whole analyses (offscreen) | PyQt5 |
 | `python test_shapes.py` | every peak shape against lmfit and an independent formula; area, FWHM, tail side, overflow, fit recovery, reproduction | – |
-| `python test_ui_controls.py` | clear all peaks + undo, list-row clicks, wheel on drop-down lists, new peaks following the first peak (offscreen) | PyQt5 |
+| `python test_ui_controls.py` | clear all peaks + undo, list-row clicks, wheel on drop-down lists, new peaks following the first peak, photon-energy dialog, Fermi-edge controls, fit progress and Stop, Composition and polarisation settings (offscreen) | PyQt5 |
+| `python test_classic.py` | classic interface: digits of table values, presets, leftover links and limits (offscreen) | PyQt5 |
 
-`LG4X_SHOTS=<folder> python test_app.py` also saves screenshots of each stage.
+`LG4X_SHOTS=<folder> python test_app.py` also saves screenshots of each stage. `python tools/make_docs.py` regenerates everything in `docs/` (example report, fit record, screenshots); run it after a change that shows in the report or the window, instead of editing those files.
 
 ## Known gaps
 
@@ -185,7 +186,7 @@ Build the widget in the matching `_build_…` method of `Inspector`, set its sta
 - Narrow-Shirley width and decay errors are underestimated by about 1.4× (strongly anticorrelated); see the notes in the README.
 - Typical chemical-state energies and splittings in `library.py` were compiled from memory of standard handbooks and have not been checked against a database.
 - Survey identification (`assist.identify_survey`) is rule-based and was tuned on three real surveys; treat changes to its thresholds with care and re-run the survey checks.
-- The interface has been tested offscreen on Linux only. Fonts, high-DPI scaling and native menus on Windows and macOS have not been checked on real machines.
+- The automated tests run offscreen on Linux only. Fonts, high-DPI scaling and native menus on Windows and macOS are not covered by them.
 - Avantage `.avg` and Kratos files are not supported (no example files were available).
 
 ## Sensitivity factors
