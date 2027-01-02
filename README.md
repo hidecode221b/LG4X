@@ -1,248 +1,356 @@
-
-
 # LG4X: lmfit GUI for XPS
 
-## Preface
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.3901523-blue)](https://doi.org/10.5281/zenodo.3901523)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-New version of LG4X is now available by using LLM (Claude Fable 5.1 and Opus 5.5). Check new [readme here](https://github.com/hidecode221b/LG4X/blob/master/Python/README.md).
+**LG4X** is a graphical interface for curve fitting of [XPS](https://en.wikipedia.org/wiki/X-ray_photoelectron_spectroscopy), UPS and NEXAFS spectra. It is built on [lmfit](https://lmfit.github.io/lmfit-py/), the non-linear least-squares package for Python, and needs no programming.
 
-The extended version (LG4X-V2) is available from [here](https://github.com/Julian-Hochhaus/LG4X-V2) upgraded by [Julian Hochhaus](https://github.com/Julian-Hochhaus/). 
-Furthermore, the advanced version (LG4X-V3) is available from [binary](https://khervefitting.sourceforge.io/) or [github](https://github.com/KherveFitting/KherveFitting/) developed by [Gwilherm Kerherve](https://www.linkedin.com/in/gwilherm-kerherve-3588b978/).
-After the WFH period under the covid situation, I have no time to develop further this code (28 Mar. 2023).
+This repository contains two interfaces:
 
+| | Guided interface | Classic interface |
+|---|---|---|
+| Start with | `python lg4x_app.py` | `python main.py` |
+| Revision | 1.12 | 0.10 |
+| How it works | Work on the spectrum itself, step by step | All parameters, limits and links in tables |
+| Choose it for | First fits, composition, reports | Free-form constraint expressions, existing presets |
+| Manual | [Python/README.md](Python/README.md) | **This page** |
 
-## Introduction
+Both are installed in the same way. Presets saved in the classic interface can be imported in the guided one.
 
-**LG4X** provides a graphical user interface for [XPS](https://en.wikipedia.org/wiki/X-ray_photoelectron_spectroscopy) curve fitting analysis based on the [lmfit](https://pypi.org/project/lmfit/) package, which is the non-linear least-square minimization method on python platform. **LG4X** facilitates the curve fitting analysis for python beginners. **LG4X** was developed on [Python 3](https://www.python.org/), and [PyQt5](https://pypi.org/project/PyQt5/) was used for its graphical interface design. [Shirley](https://doi.org/10.1103/PhysRevB.5.4709) and [Tougaard](https://doi.org/10.1002/sia.740110902) iterated methods are implemented as a supplementary code for XPS background subtraction. **LG4X** tidies up all fitting parameters with their bound conditions in table forms. Fitting parameters can be imported and exported as a preset file before and after analysis to streamline the fitting procedures. Fitting results are also exported as a text for parameters and csv file for spectral data. In addition, **LG4X** simulates the curve without importing data and evaluates the initial parameters over the data plot prior to optimization.
+![Classic interface with a fitted C 1s spectrum of PET](Images/classic_c1s_fit.png)
 
+*The classic interface: C 1s of PET (`Example/PET_C1s.csv`) fitted with three Gaussian peaks on a Shirley background.*
 
-## Methods
-### Installation
+**Contents:** [Installation](#installation) · [First fit](#first-fit-in-five-minutes) · [Window](#the-window) · [Import](#importing-data) · [Presets](#fitting-presets) · [Backgrounds](#backgrounds) · [Peaks](#peaks) · [Constraints](#constraints-tab) · [Results and export](#results-and-export) · [More examples](#more-examples) · [Troubleshooting](#troubleshooting) · [Files](#files-in-this-repository) · [Citing](#citing) · [References](#references)
 
-Install [Python 3](https://www.python.org/) or [brew](https://brew.sh/), and [pip](https://pip.pypa.io/en/stable/installation/) additional packages.
-```
-brew install python3
-pip3 install lmfit
-pip3 install pandas
-pip3 install matplotlib
-pip3 install PyQt5
-```
-The OS dependence of installation of python, pip, and brew is described in the [link](https://appdividend.com/2020/04/22/how-to-upgrade-pip-in-mac-update-pip-on-windows-and-linux/).
+## Installation
 
-#### Update package if necessary
-
-```
-pip3 install --upgrade lmfit
-```
-
-#### Miniconda3
-
-If you have Miniconda3, you can create the environment to install lmfit from [conda-forge](https://github.com/conda-forge/lmfit-feedstock). Below is an example for environment name *vpy3.9* on python version 3.9 ([YouTube video](https://youtu.be/cEbo6ZHlK-U)). 
+1. Download this repository (*Code → Download ZIP*) and unzip it, or use `git clone https://github.com/hidecode221b/LG4X.git`.
+2. Install [Miniconda](https://docs.conda.io/en/latest/miniconda.html) and open *Anaconda Prompt* (Windows) or a terminal (macOS, Linux).
+3. Create an environment named `lg4x` and install the packages. Replace the path with the place where you unzipped the files.
 
 ```
-conda config --add channels conda-forge
-conda config --set channel_priority strict
-conda create -n vpy3.9 python=3.9
-conda activate vpy3.9
-conda install lmfit
-conda install matplotlib
-conda install pandas
-python main.python
+conda create -n lg4x python=3.12
+conda activate lg4x
+cd path/to/LG4X-master/Python
+python -m pip install -r requirements.txt
 ```
 
-
-#### Supplementary codes for XPS analysis
-
-[xpspy.py](https://github.com/heitler/LG4X/blob/master/Python/xpspy.py) should be located in the same directory as [main.py](https://github.com/heitler/LG4X/blob/master/Python/main.py) for XPS energy range selection for background (BG) subtraction in Shirley and Tougaard methods, which are taken from codes by [Kane O'Donnell](https://github.com/kaneod/physics/blob/master/python/specs.py) and [James Mudd](https://warwick.ac.uk/fac/sci/physics/research/condensedmatt/surface/people/james_mudd/igor/).
-
-[vamas.py](https://github.com/heitler/LG4X/blob/master/Python/vamas.py) and [vamas_export.py](https://github.com/heitler/LG4X/blob/master/Python/vamas_export.py) are also necessary for importing ISO [VAMAS](https://doi.org/10.1002/sia.740130202) format file. vamas.py is a modifed class of VAMAS format from [Kane O'Donnell](https://github.com/kaneod/physics/blob/master/python/vamas.py).
-
-[periodictable.py](https://github.com/heitler/LG4X/blob/master/Python/periodictable.py) and [periodictableui.py](https://github.com/heitler/LG4X/blob/master/Python/periodictableui.py) are the periodic table window to identify the peak elements. The codes are based on and revised from [clusterid](https://github.com/BrendanSweeny/clusterid).
-
-[elements.py](https://github.com/heitler/LG4X/blob/master/Python/elements.py) and [elementdata.py](https://github.com/heitler/LG4X/blob/master/Python/elementdata.py) are the class for peak energy and sensitivity used in the priodic table above. The codes are based on and revised from [clusterid](https://github.com/BrendanSweeny/clusterid).
-
-### Start LG4X
+4. Start the classic interface:
 
 ```
-python3 main.py
+python main.py
 ```
 
-#### Testing and developing environment
+The next time, only `conda activate lg4x`, the `cd` line and `python main.py` are needed.
 
-* Python 3.9.5
-* asteval==0.9.31
-* lmfit==1.2.2
-* matplotlib==3.5.3
-* numpy==1.21.6
-* pandas==1.3.5
-* PyQt5==5.15.2
-* scipy==1.7.3
-* uncertainties==3.1.6
+<details>
+<summary>Without Miniconda</summary>
 
-### Usage
-
-1. Import data
-    - Import csv, text, or vamas (.vms/.npl) file format.
-    - All csv and text files in a directory.
-    - Choose data from file list if it was already imported.
-1. Setup background and peak parameters with their types
-    - Select energy range of spectrum for optimization.
-    - Setup initial BG parameters including polynomial coefficients.
-    - Setup peak model and its parameters.
-    - Increase and decrease the number of peaks.
-    - Load a preset file if available.
-1. Evaluate parameters
-    - Plot the curves without optimization.
-    - Simulate the curves based on the range and peaks if no data file is selected in the File list.
-1. Fit curve
-    - Adjust parameters and bounds until they become converged
-1. Export results
-    - Export csv file for curves
-    - Export text file for parameters
-    - Save parameters as a preset for next analysis
-
-#### Home directory to import data
-
-You can change the HOME directory in the main.py edited in a way below. `#` makes a line comment out. 
+With Python 3 from [python.org](https://www.python.org/) or [Homebrew](https://brew.sh/), use a virtual environment in the `Python` folder:
 
 ```
-# Home directory
-self.filePath = QtCore.QDir.homePath()
-# self.filePath = '/Users/hidekinakajima/Desktop/WFH2021_2/lg4x/LG4X-master/Python/'
+python -m venv .venv
+.venv\Scripts\activate            (Windows)
+source .venv/bin/activate         (macOS, Linux)
+python -m pip install -r requirements.txt
+python main.py
 ```
 
+On macOS and Linux, the first command may be `python3`.
+</details>
+
+The required packages are PyQt5, lmfit, numpy, scipy, pandas and matplotlib, plus olefile, xlrd and openpyxl for instrument files. The minimum versions are in [requirements.txt](Python/requirements.txt).
+
+## First fit in five minutes
+
+This example reproduces the figure above.
+
+1. **Import.** *Importing data → Import csv*, then choose `Example/PET_C1s.csv`.
+2. **Set the range.** In the first row of the background table, type `290.5` and `282`, and tick the box in front of each number. Leave the background at *Shirley BG*.
+3. **Start with one peak.** *Fitting preset → New* places one Gaussian on the highest point.
+4. **Add two peaks** by pressing *add peak* twice, then type the start values:
+
+   | Row | peak_1 | peak_2 | peak_3 |
+   |---|---|---|---|
+   | `label` | C-C | C-O | O-C=O |
+   | `center` | 284.6 | 286.2 | 288.6 |
+   | `sigma` | 0.5 | 0.5 | 0.5 |
+   | `amp` | 4000 | 1200 | 1200 |
+   | `wid_ref` | | 1 | |
+
+   `wid_ref = 1` gives peak 2 the same width as peak 1.
+5. **Check** the start values with *Evaluate*, which draws the curves without fitting.
+6. **Fit** with *Fit*. The tables are updated, and the numbers with their errors are in the *Results* tab.
+7. **Save.** *Export* writes the results. *Fitting preset → Save* keeps the whole setup for the next spectrum.
+
+Result to compare with:
+
+| Peak | Center (eV) | FWHM (eV) | Area % |
+|---|---|---|---|
+| C-C | 284.606 ± 0.002 | 1.012 ± 0.004 | 62.3 ± 0.2 |
+| C-O | 286.140 ± 0.006 | 1.012 ± 0.004 | 20.2 ± 0.1 |
+| O-C=O | 288.565 ± 0.004 | 0.810 ± 0.010 | 17.5 ± 0.2 |
+
+The errors are statistical only. The choice of background and peak shape usually changes the areas by more than this.
+
+## The window
+
+| Part | Purpose |
+|---|---|
+| **Importing data** | Open spectra |
+| **File list** | Switch between imported spectra, or clear the list |
+| **Fitting preset** | New, load, append or save a setup, built-in examples, periodic table |
+| **Background menu** (*Shirley BG* at start) | Type of background |
+| **Evaluate** | Draw the model with the values in the tables, without fitting |
+| **Fit** | Optimise the parameters |
+| **Export** | Save results, curves and peak table |
+| **Background table** (top right) | Range, photon energy, background parameters, energy shift |
+| **add peak / rem peak** | Add or remove the last peak |
+| **Peaks** tab | Start values, limits and links of every peak |
+| **Constraints** tab | Free-form rules between parameters |
+| **Results** tab | Values ± 1σ, fit statistics and warnings |
+| **Options** tab | Energy axis, fit method, weighting, error handling |
+
+**The tick boxes.** A tick in front of a *value* holds it at that value. A tick in front of a *limit* (`_min`, `_max`) or a *range* value switches it on. Empty cells are ignored.
+
+Most row names have a tooltip: hold the pointer over the name to see it.
+
+![Options tab](Images/classic_options.png)
+
+## Importing data
+
+| Menu entry | Reads |
+|---|---|
+| Import csv | `.csv`, comma separated |
+| Import txt | `.txt`, tab or space separated |
+| Import vms | VAMAS `.vms`, `.npl` |
+| Import instrument file | PHI MultiPak `.spe`, SPECS Prodigy `.xy`, Thermo Avantage `.vgd`, VAMAS; several files at once |
+| Open directory | All `.csv` and `.txt` files in a folder |
+
+**Text files** have the energy in the first column and the intensity in the second. The first row is the header and is not read as data. If the header contains the photon energy, for example `PE: 600 eV`, it is entered in the table.
+
+**VAMAS and instrument files** are converted to one tab-separated text file per spectrum, written next to the original file. LG4X can therefore also serve as a converter for other programs. XPS and UPS data are converted to binding energy.
+
+**Energy axis.** Descending energies are taken as binding energy, ascending energies as kinetic or photon energy. If your binding energies are stored in ascending order, choose *Binding energy* in the *Options* tab. Otherwise the Shirley and Tougaard backgrounds rise on the wrong side.
+
+Energy and intensity can also be calibrated beforehand in Excel with [EX3ms](https://github.com/hidecode221b/xps-excel-macro). Charge correction inside LG4X is described under [BE shift](#charge-correction).
+
+**Start folder.** File dialogs open in your home folder at first. To change this, edit the line `self.filePath = QtCore.QDir.homePath()` in `main.py`, for example to `self.filePath = '/Users/me/xps_data'`.
+
+## Fitting presets
+
+| Entry | Effect |
+|---|---|
+| New | One Gaussian on the highest point of the spectrum |
+| Load | Replace the present setup with a saved one |
+| Append | Add the peaks of a saved setup to the present ones |
+| Save | Save all tables, constraints and options as `_pars.dat` |
+| C1s | Example: four C 1s peaks at fixed positions and widths |
+| C K edge | Example: NEXAFS carbon K edge, nine peaks on an arctan step |
+| Periodic Table | Mark the lines of chosen elements in the plot |
+
+[Preset/Presets.zip](Preset/Presets.zip) contains more than 900 ready-made presets, one per element and core level (for example `Ag3d_par.dat`), based on standard binding energies. Adjust the amplitudes to your intensity scale.
+
+A preset is a plain text file holding one list:
+
+> [*background type*, [*background table*], [*peak table*], {*constraints and options*}]
+
+Presets of older versions have no fourth part and can still be loaded.
+
+### Periodic table
+
+Click an element to mark its core levels (red) and Auger lines (green). *Refresh* draws the marks again after another spectrum is loaded, and *Clear* removes them. The positions follow the photon energy `hn` and work function `wf` in the first row of the background table:
+
+> BE = hn − wf − KE
+
+| Survey of ITO at 600 eV with O, In and C marked | Periodic table |
+|---|---|
+| ![Survey scan with element marks](Images/classic_survey.png) | ![Periodic table window](Images/classic_periodic_table.png) |
+
+## Backgrounds
+
+| Background | Kind | Row and parameters |
+|---|---|---|
+| Shirley | static | `cv` convergence, `it` maximum iterations, `avg` points averaged at each end |
+| Tougaard | static | `B`, `C`, `C'`, `D`. Universal curve: 1643, 1, 0. Polymers: 551, −1, 436. `B` is calculated |
+| Polynomial | model | `bg_c0` to `bg_c3`, third order |
+| Fermi-Dirac | model | `amp`, `ctr` (E<sub>F</sub>), `kt`, `side`, `gw` (Gaussian FWHM) |
+| Arctan, Erf | model | `amp`, `ctr`, `sig`, `side`, for NEXAFS edge steps |
+| VBM/Cutoff | model | `ctr` and `d1` to `d4`: fourth-order polynomial that starts at the edge `ctr` |
+| Active Shirley, Active Tougaard | active | Generated by the fitted peaks |
+| Slope Shirley, Peak-independent Shirley | active | Generated from the data |
+| Narrow-Shirley (NS) | active | After Herrera-Gómez *et al.* (2025) |
+
+- **Static** backgrounds are calculated from the data and subtracted before the fit. Their uncertainty is not included in the errors.
+- **Model** backgrounds are fitted together with the peaks.
+- **Active** backgrounds are also fitted together with the peaks, so the errors include them. Their parameters are in the row *Active BG*; empty cells get automatic start values.
+
+**The polynomial is added to every background.** It is off at the start, because its four values are 0 and held. Untick a coefficient to fit it.
+
+The equations, tests and validity limits of all backgrounds are in the [revision 0.09 notes](Python/README.md#classic-interface-revision-009-notes).
+
+### Charge correction
+
+The last row, *BE shift*, moves the energy scale: BE(corrected) = BE(measured) + ΔE.
+
+- **Known shift:** type ΔE.
+- **From a reference peak:** tick the box, then enter the peak number and its reference energy, for example peak `1` and `284.8`. ΔE is calculated after each fit and reported with its error.
+- **Other regions of the same sample:** untick the box to keep ΔE, then load the next spectrum.
+
+## Peaks
+
+| Model | lmfit name | Parameters besides `amp`, `center`, `sigma` |
+|---|---|---|
+| g | [Gaussian](https://lmfit.github.io/lmfit-py/builtin_models.html#gaussianmodel) | |
+| l | [Lorentzian](https://lmfit.github.io/lmfit-py/builtin_models.html#lorentzianmodel) | |
+| v | [Voigt](https://lmfit.github.io/lmfit-py/builtin_models.html#voigtmodel) | `gamma`: Lorentzian width; empty = same as `sigma` |
+| p | [PseudoVoigt](https://lmfit.github.io/lmfit-py/builtin_models.html#pseudovoigtmodel) | `frac`: Lorentzian fraction, 0 to 1 |
+| e | [ExponentialGaussian](https://lmfit.github.io/lmfit-py/builtin_models.html#exponentialgaussianmodel) | `gamma`: decay rate |
+| s | [SkewedGaussian](https://lmfit.github.io/lmfit-py/builtin_models.html#skewedgaussianmodel) | `gamma`: skewness |
+| a | [SkewedVoigt](https://lmfit.github.io/lmfit-py/builtin_models.html#skewedvoigtmodel) | `gamma`, `skew` |
+| b | [BreitWigner](https://lmfit.github.io/lmfit-py/builtin_models.html#breitwignermodel) | `q` |
+| n | [Lognormal](https://lmfit.github.io/lmfit-py/builtin_models.html#lognormalmodel) | |
+| d | [Doniach](https://lmfit.github.io/lmfit-py/builtin_models.html#doniachmodel) | `gamma`: asymmetry |
+
+- **`amp` is the peak area** for the Gaussian, Lorentzian, Voigt and pseudo-Voigt shapes, not the height.
+- **`sigma` is not the FWHM.** FWHM = 2.355 × `sigma` for a Gaussian and 2 × `sigma` for a Lorentzian or pseudo-Voigt. The *Results* tab gives the FWHM directly.
+
+### Linking peaks
+
+| Rows | Rule |
+|---|---|
+| `amp_ref`, `ratio` | area = `ratio` × area of the reference peak |
+| `ctr_ref`, `ctr_diff` | center = center of the reference peak + `ctr_diff` |
+| `wid_ref`, `wid_ratio` | FWHM = `wid_ratio` × FWHM of the reference peak (empty = 1) |
+| `bg_link` | ticked: this peak generates the active background |
+
+**Example, spin-orbit doublet.** The area ratio of a doublet follows the degeneracy 2*j* + 1. For Ag 3*d* it is 6 : 4 for *j* = 5/2 and 3/2. Take 3*d*<sub>5/2</sub> as peak 1, and set for peak 2: `amp_ref` = 1, `ratio` = 0.667, `ctr_ref` = 1, `ctr_diff` = 6.0, `wid_ref` = 1.
+
+![Simulated Ag 3d doublet](Images/classic_simulation.png)
+
+*Simulation without data: with "File list" selected, Evaluate draws the model over the range in the background table with `pt` points.*
+
+Atomic ratios need the peak areas divided by sensitivity factors. The classic interface reports areas only; composition is available in the [guided interface](Python/README.md).
+
+## Constraints tab
+
+Rules that do not fit into the table are written here, one per line. A parameter name is the model letter, the peak number and the lmfit name, such as `g1_sigma` or `v2_gamma`. *Refresh names* lists all of them, and a double-click inserts one.
+
+| Line | Meaning |
+|---|---|
+| `g2_sigma = g1_sigma` | tie two parameters |
+| `g3_amplitude = 0` | hold at a value |
+| `g1_sigma ~ 0.6 [0.3, 1.0]` | free, with start value and limits |
+| `dE ~ 1.5 [1.2, 1.8]` | new variable of your own |
+| `g2_center = g1_center + dE` | use it in an expression |
+| `ratio_CO = g2_amplitude / g1_amplitude` | derived quantity, reported with its error |
+
+![Constraints tab](Images/classic_constraints.png)
+
+## Results and export
+
+![Results tab](Images/classic_results.png)
+
+The *Results* tab lists center, FWHM, height, area and area % as value ± 1σ, followed by all parameters, strong correlations and warnings. Read the warnings before using the numbers.
+
+The **Abbe criterion** tells whether the residual looks like noise: about 1 is random, and a much smaller value means that the model misses a feature. In the C 1s example it is 0.71 (−3.8σ), so some structure remains.
+
+*Export* asks for one name and writes three files:
+
+| File | Content |
+|---|---|
+| `name_fit.txt` | Results, peak table, all table settings, lmfit report |
+| `name_fit.csv` | Energy, data, fit, background, residual, 2σ band and every peak |
+| `name_fit_peaks.csv` | Peak table with errors |
+
+For raw counts, tick *Poisson weighting* in the *Options* tab.
+
+## More examples
+
+### Fermi edge
+
+![Fermi edge of gold](Images/classic_fermi_edge.png)
+
+*Gold, `Example/170109_1712_Ef.csv`, plot zoomed with the toolbar.*
+
+1. Import the file and press *rem peak*, because no peak is needed.
+2. Choose *Fermi-Dirac BG*. Set the range to 1 and −1 and tick both boxes.
+3. In the polynomial row, untick the first box to fit the constant offset.
+4. In the FD row, type `0.02585` for `kt` (300 K) and tick it. Type `0` for `gw` and leave it unticked, so that the broadening is fitted.
+5. Press *Fit*. Result: E<sub>F</sub> = 0.047 ± 0.004 eV and `gw` = 0.277 ± 0.013 eV, assuming that the sample was at 300 K.
+
+### NEXAFS carbon K edge
+
+![Carbon K edge](Images/classic_nexafs.png)
+
+*Diamond-like carbon, `Example/CK.csv`: import the file, choose the preset* C K edge, *then* Fit.
+
+### Example data
+
+The files in [Example](Example) are described in its [readme](Example/readme.md). More VAMAS spectra are available from [Spectroscopy Hub](https://spectroscopyhub.com/measurements).
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| `ModuleNotFoundError` at start | The environment is not active, or the packages are missing. Run `conda activate lg4x`, then `python -m pip install -r requirements.txt` |
+| `can't open file 'main.py'` | Change to the `Python` folder first |
+| The background rises on the wrong side | Set *Options → Energy axis* |
+| *Fit* does nothing | Select a spectrum in the file list. Without data only *Evaluate* works |
+| The fit ignores a start value | Look for a tick that holds it, or a link to another peak |
+| A peak ends at zero area or on a limit | Read the warning in *Results*. Improve the start values or remove the peak |
+| Voigt fits differ from those of older versions | `gamma` was ignored before revision 0.09. Empty the `gamma` cell to tie it to `sigma` as before |
+
+## Files in this repository
+
+| Path | Content |
+|---|---|
+| `Python/main.py` | Classic interface |
+| `Python/xpspy.py` | Shirley, Tougaard and other background routines |
+| `Python/vamas.py`, `vamas_export.py` | VAMAS import and conversion |
+| `Python/xps_formats.py` | PHI, SPECS and Avantage import |
+| `Python/periodictable.py`, `periodictableui.py`, `elements.py`, `elementdata.py` | Periodic table, line energies and sensitivity factors |
+| `Python/lg4x_app.py`, `Python/lg4x/` | Guided interface |
+| `Example/`, `Preset/`, `Images/` | Sample spectra, preset files, figures |
+
+All files of the classic interface must stay in the same folder.
+
+## History
+
+- **2020:** first release of LG4X by Hideki Nakajima, Synchrotron Light Research Institute (SLRI), Thailand.
+- **LG4X-V2:** [extended version](https://github.com/Julian-Hochhaus/LG4X-V2) by [Julian Hochhaus](https://github.com/Julian-Hochhaus/).
+- **KherveFitting (LG4X-V3):** [advanced version](https://github.com/KherveFitting/KherveFitting/) by [Gwilherm Kerherve](https://www.linkedin.com/in/gwilherm-kerherve-3588b978/), with [installers](https://khervefitting.sourceforge.io/).
+- **Revision 0.09 and the guided interface:** developed with the help of large language models (Claude Fable 5.1 and Opus 5.5). Revision 0.09 corrects errors of the classic interface and adds active backgrounds, constraints, error estimates, instrument files and charge correction. Revision 0.10 keeps all digits in tables and presets. See the [notes](Python/README.md#classic-interface-revision-010).
+
+**Videos** (recorded with earlier versions): [Introduction of LG4X](https://youtu.be/cDXXXBfWU1w) · [Installation in Miniconda](https://youtu.be/cEbo6ZHlK-U)
 
 ## Citing
 
-[https://doi.org/10.5281/zenodo.3901523](https://doi.org/10.5281/zenodo.3901523)
+If LG4X is useful for your work, please cite [https://doi.org/10.5281/zenodo.3901523](https://doi.org/10.5281/zenodo.3901523). The metadata are in [CITATION.cff](CITATION.cff).
 
-## Video
+## References
 
-[YouTube: Introduction of LG4X](https://youtu.be/cDXXXBfWU1w)
+**Databases**
 
-[YouTube: Installation of LG4X in miniconda3 environment](https://youtu.be/cEbo6ZHlK-U)
+- Binding energies: [X-ray Data Booklet](http://xdb.lbl.gov/).
+- Photoionisation cross-sections at 1254 and 1487 eV: J. H. Scofield, *J. Electron Spectrosc. Relat. Phenom.* 8, 129–137 (1976), [doi:10.1016/0368-2048(76)80015-1](https://doi.org/10.1016/0368-2048(76)80015-1). See also the [cross-section tables](https://a-x-s.org/research/cross-sections/).
+- Auger sensitivity factors (electron beam of 1, 3, 5 and 10 keV): S. Mroczkowski and D. Lichtman, *J. Vac. Sci. Technol. A* 3, 1860 (1985), [doi:10.1116/1.572933](https://doi.org/10.1116/1.572933). [Calculated yields (PDF)](http://www.materialinterface.com/wp-content/uploads/2014/11/Calculated-AES-yields-Matl-Interface.pdf).
 
+**Methods**
 
-## Database reference
-X-ray data booklet for binding energy
-- http://xdb.lbl.gov/
+- Shirley background: D. A. Shirley, *Phys. Rev. B* 5, 4709 (1972), [doi:10.1103/PhysRevB.5.4709](https://doi.org/10.1103/PhysRevB.5.4709).
+- Tougaard background: [doi:10.1002/sia.740110902](https://doi.org/10.1002/sia.740110902).
+- Narrow-Shirley background: A. Herrera-Gómez *et al.*, *J. Phys. Chem. C* 129, 22624 (2025).
+- VAMAS format: [doi:10.1002/sia.740130202](https://doi.org/10.1002/sia.740130202).
+- Binding energy referencing and XPS practice: G. Greczynski and L. Hultman, *Prog. Mater. Sci.* 107, 100591 (2020), [doi:10.1016/j.pmatsci.2019.100591](https://doi.org/10.1016/j.pmatsci.2019.100591).
 
-"Hartree-Slater subshell photoionization cross-sections at 1254 and 1487 eV"
-J. H. Scofield, Journal of Electron Spectroscopy and Related Phenomena, 8129-137 (1976).
-- http://dx.doi.org/10.1016/0368-2048(76)80015-1
-- https://a-x-s.org/research/cross-sections/
+**Code taken or adapted from**
 
-"Calculated Auger yields and sensitivity factors for KLL-NOO transitions with 1-10 kV primary beams"
-S. Mroczkowski and D. Lichtman, J. Vac. Sci. Technol. A 3, 1860 (1985).
-- http://dx.doi.org/10.1116/1.572933
-- http://www.materialinterface.com/wp-content/uploads/2014/11/Calculated-AES-yields-Matl-Interface.pdf
+- Background and VAMAS routines: [Kane O'Donnell](https://github.com/kaneod/physics/tree/master/python) and [James Mudd](https://warwick.ac.uk/fac/sci/physics/research/condensedmatt/surface/people/james_mudd/igor/).
+- Periodic table: [clusterid](https://github.com/BrendanSweeny/clusterid) by Brendan Sweeny.
+- First interface concept: [Songhuiming](http://songhuiming.github.io/pages/2016/05/31/read-in-csv-and-plot-with-matplotlib-in-pyqt4/) and [Stack Overflow](https://stackoverflow.com/questions/47964897/how-to-graph-from-a-csv-file-using-matpotlib-and-pyqt5).
 
-(Electron beam energy at 1, 3, 5, and 10 keV for relative cross section and derivative factors)
+## License
 
-
-## Interface design
-
-An initial gui concept is taken from [here](http://songhuiming.github.io/pages/2016/05/31/read-in-csv-and-plot-with-matplotlib-in-pyqt4/) and [there](https://stackoverflow.com/questions/47964897/how-to-graph-from-a-csv-file-using-matpotlib-and-pyqt5).
-
-![LG4X interface cencept](https://github.com/heitler/LG4X/blob/master/Images/Screen%20Shot%202020-05-24%20at%2021.24.14.png "GUI")
-
-### Buttons
-
-#### Evaluate
-You can evaluate the fitting parameters without fitting optimization on data spectrum. If you do not select the data, it works as simulation mode in the range you specify in BG table (`x_min`, `x_max`, the number of data points `pt`).
-
-#### Fit
-You can optimize the fitting parameters by least-square method, and parameters in the table are updated after optimization.
-
-#### Export
-**LG4X** exports fitting results in two different files. One is a text file for fitting conditions `_fit.txt`, the other is a csv format file for data `_fit_csv`, which is saved at the same directory of the former file.
-
-#### Add and rem peak
-You can add and remove peak at the end of column from the Fit table.
-
-### Drop-down menus
-
-#### Importing data
-**LG4X** imports csv format or tab separated text files. A data file should contain two columns. First column is energy and second column is spectral intensity. **LG4X** skips first row, because it is typically used for column names. Example data files are available in [Example](https://github.com/hidecode221b/LG4X/tree/master/Example). Energy and instensiy are calibrated in the Excel XPS macro ([EX3ms](https://github.com/hidecode221b/xps-excel-macro)) prior to the analysis for convenience. The method of energy calibration is discussed in the [link](https://doi.org/10.1016/j.pmatsci.2019.100591). 
-
-VAMAS file format can also be imported in **LG4X** by decomposing a VAMAS file into the tab separated text files based on the block and sample idenfitifers. Exported tab separated text files are available in the same directory as the VAMAS file. You can just use **LG4X** to convert the VAMAS file into tab separated text files for the other program you prefer. Note that the binding energy scale is automatically created from VAMAS for XPS and UPS data.
-
-Imported data is displayed in the figure and listed in the file list. You can also open the directory to import all csv and text files in the file list. 
-
-#### File list
-Imported file path is added in the list. You can choose the path to import a data file again from the list once you import the data file. Fitting parameters are loaded from `Fitting preset` menu below.
-
-#### Fitting preset
-Fitting condition can be created in the BG and Fit tables. From fitting preset drop-down menu, you can create the most simple single-peak preset from `New`. If you have a preset previously saved, you can `load` a preset file, which will be listed in the `Fitting preset`. Typical conditions for XPS `C1s` and `C K edge` are also available from the list as examples. A preset filename is ended with `_pars.dat`, and parameters include in the preset file as a list in the following way.
-
-> [*BG type index*, [*BG table parameters*], [*Fit table parameters*]]
-
-`Periodic table` is available to identify the peak position and relative intensity based on XPS Al K&#945; excitation source (1486.6 eV). If you change the excitation energy `hn` and work function `wf`, the core-level and Auger peak energies are revised according to the equation below.
-
-> BE = hn - wf - KE
-
-`BE` represents the binding energy, and `KE` kinetic energy. The database reference and example usage of periodic table are shown below. `Refresh` button enables us to display elements in the other dataset, and `Clear` button removes all elements.
-
-#### BG types (`Shirley BG` to be shown as a default)
-You can choose the BG type to be subtracted from the raw data as listed below. Shirley and Tougaard BG iteration functions are available from xpypy.py, which should be located with main.py. From lmfit [built-in models](https://lmfit.github.io/lmfit-py/builtin_models.html), 3rd-order polynomial and 3 step functions are implemented. Fermi-Dirac (ThermalDistributionModel) is used for the Fermi edge fitting, and arctan and error functions (StepModel) for NEXAFS K edge BG. Polynomial function is added to the other BG models configured in the BG table, so polynomial parameters have to be taken into account for all BG optimization. You can turn off polynomial parameters by filling all zeros with turning on checkbox. Valence band maximum and secondary electron cutoff can be fitted with the 4th polynomial function for the density of states or edge jump at the onset. 
-
-| No. | String | BG model | Parameters |
-| --- | --- | --- | --- |
-| 0 | | | `x_min`, `x_max` for fitting range, data points in simulation `pt`, `hn`, `wf` |
-| 1 | | Shirley BG | Initial `cv`, max iteration number `it` |
-| 2 | | Tougaard BG | `B`, `C`, `C'`, `D` |
-| 3 | pg | [Polynomial BG](https://lmfit.github.io/lmfit-py/builtin_models.html#polynomialmodel) | c0, c1, c2, c3 |
-| 4 | bg | [Fermi-Dirac BG](https://lmfit.github.io/lmfit-py/builtin_models.html#thermaldistributionmodel) | amplitude, center, kt |
-| 5 | bg | [Arctan BG](https://lmfit.github.io/lmfit-py/builtin_models.html#stepmodel) | amplitude, center, sigma |
-| 6 | bg | [Error BG](https://lmfit.github.io/lmfit-py/builtin_models.html#stepmodel) | amplitude, center, sigma |
-| 7 | bg | VBM/cutoff | center, d1, d2, d3, d4 |
-
-### Tables
-
-#### BG table
-You can specify the range for fitting region in the first row of BG table. Checkbox works as a constraint at the value beside. Range and polynomial rows are independent from the drop-down menu selection for background.
-
-#### Fit table
-All conditions are based on the lmfit [built-in models](https://lmfit.github.io/lmfit-py/builtin_models.html) listed in the Fit table. Peak models are listed below. For standard XPS analysis, amplitude ratios `amp_ratio` and peak differences `ctr_diff` can be setup from their referenced peak `amp_ref` and `ctr_ref`, respectively from drop-down menu in each column. The number of peaks can be varied with `add peak` and `rem peak` buttons. Checkbox can be used for either fixing values or bound conditions if you check beside value. Empty cells do not effect to the optimization.
-
-| No. | String | Peak model | Parameters |
-| --- | --- | --- | --- |
-| 1 | g | [GaussianModel](https://lmfit.github.io/lmfit-py/builtin_models.html#gaussianmodel) | amplitude`amp`, center`ctr`, sigma`sig` |
-| 2 | l | [LorentzianModel](https://lmfit.github.io/lmfit-py/builtin_models.html#lorentzianmodel) | amplitude, center, sigma |
-| 3 | v | [VoigtModel](https://lmfit.github.io/lmfit-py/builtin_models.html#voigtmodel) | amplitude, center, sigma, gamma`gam` |
-| 4 | p | [PseudoVoigtModel](https://lmfit.github.io/lmfit-py/builtin_models.html#pseudovoigtmodel) | amplitude, center, sigma, fraction`frac` |
-| 5 | e | [ExponentialGaussianModel](https://lmfit.github.io/lmfit-py/builtin_models.html#exponentialgaussianmodel) | amplitude, center, sigma, gamma |
-| 6 | s | [SkewedGaussianModel](https://lmfit.github.io/lmfit-py/builtin_models.html#skewedgaussianmodel) | amplitude, center, sigma, gamma |
-| 7 | a | [SkewedVoigtModel](https://lmfit.github.io/lmfit-py/builtin_models.html#skewedvoigtmodel) | amplitude, center, sigma, gamma, `skew` |
-| 8 | b | [BreitWignerModel](https://lmfit.github.io/lmfit-py/builtin_models.html#breitwignermodel) | amplitude, center, sigma, `q` |
-| 9 | n | [LognormalModel](https://lmfit.github.io/lmfit-py/builtin_models.html#lognormalmodel) | amplitude, center, sigma |
-| 10 | d | [DoniachModel](https://lmfit.github.io/lmfit-py/builtin_models.html#doniachmodel) | amplitude, center, sigma, gamma |
-
-##### Amplitude ratio and energy difference
-XPS doublet peaks are splitted by the spin-orbit coupling based on the atomic theory. Spin-orbit interaction depends on the atomic element and its orbit. The energy separation of doublet corresponds to the spin-orbit constant. Amplitude ratio of doublet is based on the degeneracy (2*j*+1) of each total angular quantum number (*j*). **LG4X** constrains `amp_ratio` and `ctr_diff` from a reference peak `amp_ref` and `ctr_ref` selected by dropdown menus. For example, Ag3*d* has *j*=5/2 and 3/2, and their amplitude ratio corresponds to 3:2. You can setup second peak amplitude ratio by selecting the first peak at *j*=5/2 and `amp_ratio` = 0.67. This means that amplitude of second peak at *j*=3/2 is constrained by a factor of 0.67 against that of first peak. Peak difference parameter also works in a way that second peak position is away from first peak `ctr_ref` by `ctr_diff` = 6 eV as shown in the figure below. 
-
-Note that amplitude used in the lmfit package is equivalent to the peak area that is propoertional to the amount of element in analytical area and depth by XPS. The atomic ratio is evaluated by the peak area normalized by the sensitivity factor. The ratio of sensitivity factors on doublet peaks is the same as that in multiplicity, so the normalized peak area of one doublet peak is the same as that in other one.
-
-A comprehensive review on XPS technique and analytical procedures is available in link below.
-
-> ["X-ray photoelectron spectroscopy: Towards reliable binding energy referencing" G. Greczynski and L. Hultman, Progress in Materials Science 107, 100591 (2020).](https://doi.org/10.1016/j.pmatsci.2019.100591)
-
-## Examples
-
-![XPS C1s spectrum](https://github.com/heitler/LG4X/blob/master/Images/Capture.PNG "XPS C1s spectrum")
-
-![XPS Ag3d spectrum](https://github.com/heitler/LG4X/blob/master/Images/Screen%20Shot%202020-05-27%20at%2023.14.49.png "XPS Ag3d spectrum")
-
-![NEXAFS C K edge spectrum](https://github.com/heitler/LG4X/blob/master/Images/Screen%20Shot%202020-05-22%20at%201.45.37.png "NEXAFS C K edge spectrum")
-
-![UPS Fermi-edge spectrum](https://github.com/heitler/LG4X/blob/master/Images/Screen%20Shot%202020-05-21%20at%2020.11.36.png "UPS Fermi-edge spectrum")
-
-![Simulated spectrum](https://github.com/heitler/LG4X/blob/master/Images/Screen%20Shot%202020-05-22%20at%201.15.35.png "Simulated spectrum")
-
-![Survey scan](https://github.com/heitler/LG4X/blob/master/Images/Screen%20Shot%202021-10-07%20at%200.03.56.png "Survey scan with periodic table")
-
-You can find the VAMAS format data of various spectra from [Spectroscopy Hub](https://spectroscopyhub.com/measurements).
-
-
-
-
+MIT. Parts taken from other authors keep their own licences; see [LICENSE](LICENSE).
