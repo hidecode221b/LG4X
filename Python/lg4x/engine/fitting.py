@@ -31,12 +31,16 @@ def _fit(ctx, model, y_fit, pars, kws, stage):
         nvary = max(sum(1 for p in pars.values() if p.vary and not p.expr), 1)
         base = ctx.stats.get('evaluations', 0)
 
+        stopped = []                                  # filled only when the callback asks to stop
+
         def iter_cb(params, it, resid, *args, **kw):
             n = len(resid)
             redchi = float(np.sum(np.square(resid))) / max(n - nvary, 1)
-            return bool(ctx.progress(stage, base + int(it), redchi))
+            if ctx.progress(stage, base + int(it), redchi):
+                stopped.append(True)
+            return bool(stopped)
         out = model.fit(y_fit, pars, iter_cb=iter_cb, **kws)
-        if getattr(out, 'aborted', False):
+        if stopped:                                   # lmfit also sets 'aborted' at its evaluation limit
             raise FitStopped('The fit was stopped. The model is as it was before pressing Fit.')
     ctx.stats['evaluations'] = ctx.stats.get('evaluations', 0) + int(getattr(out, 'nfev', 0) or 0)
     return out
