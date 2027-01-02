@@ -1,4 +1,4 @@
-# LG4X 1.12
+# LG4X 1.13
 
 XPS, UPS and NEXAFS curve fitting built on lmfit, with a guided interface in which the spectrum is the workspace. The table-based interface of earlier versions is still included as the classic interface.
 
@@ -151,6 +151,7 @@ Versions are numbered 1.00, 1.01, 1.02, …; each release adds 0.01. Files and f
 
 | Version | Main change |
 |---|---|
+| 1.13 | Corrections: limits in classic presets; fits no longer stopped by mistake |
 | 1.12 | Angular (β) correction; light polarisation and analyser angle |
 | 1.11 | Sensitivity factors at the photon energy (Yeh–Lindau cross-sections) |
 | 1.10 | Fermi edge with two polynomials; progress bar and Stop |
@@ -164,6 +165,14 @@ Versions are numbered 1.00, 1.01, 1.02, …; each release adds 0.01. Files and f
 | 1.02 | Auger lines, B-spline and polynomial baselines, model presets, reproducible fit record |
 | 1.01 | Limits, variable doublet links, baseline curve, two-line crossing, NEXAFS, kinetic energy, survey |
 | 1.00 | The guided interface |
+
+### 1.13
+
+- **Classic presets keep their limits.** Position and width limits of an imported classic preset were read but not applied, and the setting for the added Tougaard background was lost. Both are now used. The error was in the guided interface since 1.04.
+- **Fits are no longer stopped by mistake.** When one of the starting values reached the maximum number of evaluations, the complete fit was discarded with the message "The fit was stopped". Now only this starting value is stopped. The error came with the Stop button in 1.10.
+- `test_formats.py` searches subfolders and lists missing example files.
+
+Copies of 1.12 downloaded before 2 January 2027, 16:14 (UTC+7) do not have these corrections. The example report and the screenshots were made with 1.12.
 
 ### 1.12
 
