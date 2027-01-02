@@ -321,6 +321,9 @@ def import_classic_preset(path):
             rows[0], rows[1] = rows[1], rows[0]
     spec = FitSpec()
     spec.background = Background(_CLASSIC_BG.get(int(idx) if str(idx) != '' else 0, 'linear'))
+    if spec.background.kind in ('active_shirley', 'narrow_shirley'):
+        # same default as the classic interface, which ticks this option
+        spec.background.extrinsic = bool(opts.get('extrinsic', True))
     if int(idx or 0) not in _CLASSIC_BG:
         notes.append('The preset used a step or cutoff background that the new interface does not offer; '
                      'a straight line was chosen instead.')
@@ -376,6 +379,9 @@ def import_classic_preset(path):
             pk.fwhm.min = num(cell(15, i)) * c
         if held(16, i) and num(cell(16, i)) is not None:
             pk.fwhm.max = num(cell(16, i)) * c
+        for p in (pk.center, pk.fwhm):                # limits only act when the value is marked as local
+            if p.min is not None or p.max is not None:
+                p.local = True
         if len(rows) > 29 and 2 * i < len(rows[29]) and rows[29][2 * i] == 0:
             pk.role = 'feature'
         peaks.append(pk)
