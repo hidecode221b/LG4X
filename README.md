@@ -10,7 +10,7 @@ This repository contains two interfaces:
 | | Guided interface | Classic interface |
 |---|---|---|
 | Start with | `python lg4x_app.py` | `python main.py` |
-| Revision | 1.12 | 0.10 |
+| Revision | 1.13 | 0.10 |
 | How it works | Work on the spectrum itself, step by step | All parameters, limits and links in tables |
 | Choose it for | First fits, composition, reports | Free-form constraint expressions, existing presets |
 | Manual | [Python/README.md](Python/README.md) | **This page** |
